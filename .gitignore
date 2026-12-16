@@ -1,0 +1,38 @@
+# ===== 环境变量 =====
+.env
+*.env
+!.env.example
+
+# ===== 运行期数据 =====
+data/*.sqlite
+data/*.sqlite3
+!data/README.md
+
+# ===== 合成数据产物保留（data/ 下除数据库外的合成图纸是版本管理对象 =====
+# （data/ 下的合成图纸由 scripts/gen_synthetic_drawings.py 生成，需纳入版本控制）
+
+# ===== Python =====
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# ===== 测试 =====
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+
+# ===== 工具 =====
+.ruff_cache/
+.mypy_cache/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

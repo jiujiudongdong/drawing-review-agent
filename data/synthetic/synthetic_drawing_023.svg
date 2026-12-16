@@ -1,0 +1,96 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="420" height="297" viewBox="0 0 420 297" style="background: white;">
+  <style>
+    .outer  { stroke: black; stroke-width: 1.8; fill: none; }
+    .inner  { stroke: black; stroke-width: 0.6; fill: none; }
+    .frame  { stroke: black; stroke-width: 0.8; fill: none; }
+    .dim    { stroke: black; stroke-width: 0.3; fill: none; }
+    .text   { font-family: "SimHei","Microsoft YaHei","WenQuanYi Micro Hei",sans-serif; fill: black; }
+    .text-sm { font-family: "SimHei","Microsoft YaHei","WenQuanYi Micro Hei",sans-serif; fill: black; font-size: 6; }
+    .text-lg { font-family: "SimHei","Microsoft YaHei","WenQuanYi Micro Hei",sans-serif; fill: black; font-weight: bold; }
+    .hatch  { stroke: #888; stroke-width: 0.2; }
+    .hidden { stroke: black; stroke-width: 0.3; stroke-dasharray: 3,2; fill: none; }
+    .gray   { fill: #888; }
+    </style>
+  <rect x="0" y="0" width="420" height="297" class="outer" />
+  <rect x="5" y="5" width="410" height="287" class="inner" />
+  <rect x="275" y="5" width="140" height="40" class="frame" />
+  <line x1="303" y1="5" x2="303" y2="45" class="inner" />
+  <line x1="347" y1="5" x2="347" y2="45" class="inner" />
+  <line x1="375" y1="5" x2="375" y2="45" class="inner" />
+  <line x1="403" y1="5" x2="403" y2="45" class="inner" />
+  <line x1="415" y1="5" x2="415" y2="45" class="inner" />
+  <line x1="275" y1="25.0" x2="415" y2="25.0" class="inner" />
+  <text x="289.0" y="35.0" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">比例</text>
+  <text x="289.0" y="15.0" text-anchor="middle" dominant-baseline="middle" font-size="7" class="text ">1:2</text>
+  <text x="297.0" y="35.0" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">图号</text>
+  <text x="297.0" y="15.0" text-anchor="middle" dominant-baseline="middle" font-size="7" class="text ">SAMPLE-023</text>
+  <text x="289.0" y="35.0" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">版本</text>
+  <text x="289.0" y="15.0" text-anchor="middle" dominant-baseline="middle" font-size="7" class="text ">A</text>
+  <text x="289.0" y="35.0" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">视图</text>
+  <text x="289.0" y="15.0" text-anchor="middle" dominant-baseline="middle" font-size="7" class="text ">侧视</text>
+  <text x="281.0" y="35.0" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">日期</text>
+  <text x="281.0" y="15.0" text-anchor="middle" dominant-baseline="middle" font-size="7" class="text ">2026-02-05</text>
+  <text x="345.0" y="25.0" text-anchor="middle" dominant-baseline="middle" font-size="9" class="text-lg ">壳体</text>
+  <rect x="52.5" y="159.5" width="57.5" height="31" class="frame" />
+  <rect x="110.0" y="164.0" width="57.5" height="22" class="frame" />
+  <rect x="237.0" y="170.0" width="86" height="50" class="frame" />
+  <line x1="258.5" y1="170.0" x2="258.5" y2="220.0" class="hidden" />
+  <line x1="79" y1="94" x2="130" y2="94" class="dim" />
+  <line x1="79.0" y1="97.0" x2="79.0" y2="91.0" class="dim" />
+  <line x1="130.0" y1="97.0" x2="130.0" y2="91.0" class="dim" />
+  <text x="104.5" y="99.0" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">58</text>
+  <line x1="56" y1="206" x2="120" y2="206" class="dim" />
+  <line x1="56.0" y1="209.0" x2="56.0" y2="203.0" class="dim" />
+  <line x1="120.0" y1="209.0" x2="120.0" y2="203.0" class="dim" />
+  <text x="88.0" y="211.0" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">103</text>
+  <line x1="37" y1="135" x2="88" y2="135" class="dim" />
+  <line x1="37.0" y1="138.0" x2="37.0" y2="132.0" class="dim" />
+  <line x1="88.0" y1="138.0" x2="88.0" y2="132.0" class="dim" />
+  <text x="62.5" y="140.0" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">61</text>
+  <line x1="180" y1="199" x2="200" y2="199" class="dim" />
+  <line x1="180.0" y1="202.0" x2="180.0" y2="196.0" class="dim" />
+  <line x1="200.0" y1="202.0" x2="200.0" y2="196.0" class="dim" />
+  <text x="190.0" y="204.0" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">166</text>
+  <line x1="166" y1="148" x2="200" y2="148" class="dim" />
+  <line x1="166.0" y1="151.0" x2="166.0" y2="145.0" class="dim" />
+  <line x1="200.0" y1="151.0" x2="200.0" y2="145.0" class="dim" />
+  <text x="183.0" y="153.0" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">188</text>
+  <text x="117" y="190" text-anchor="start" dominant-baseline="middle" font-size="6" class="text-sm ">φ16</text>
+  <line x1="103" y1="186" x2="113" y2="188" class="dim" />
+  <circle cx="158" cy="209" r="4" class="frame" />
+  <text x="158" y="209" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">1</text>
+  <line x1="162" y1="209" x2="176" y2="221" class="dim" />
+  <circle cx="156" cy="207" r="4" class="frame" />
+  <text x="156" y="207" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">2</text>
+  <line x1="160" y1="207" x2="174" y2="219" class="dim" />
+  <circle cx="207" cy="167" r="4" class="frame" />
+  <text x="207" y="167" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">3</text>
+  <line x1="211" y1="167" x2="225" y2="179" class="dim" />
+  <rect x="165" y="5" width="110" height="28" class="frame" />
+  <line x1="181" y1="5" x2="181" y2="33" class="inner" />
+  <text x="173.0" y="29.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">序号</text>
+  <line x1="241" y1="5" x2="241" y2="33" class="inner" />
+  <text x="211.0" y="29.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">名称</text>
+  <line x1="255" y1="5" x2="255" y2="33" class="inner" />
+  <text x="248.0" y="29.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">数量</text>
+  <line x1="275" y1="5" x2="275" y2="33" class="inner" />
+  <text x="265.0" y="29.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">材料</text>
+  <line x1="165" y1="33" x2="275" y2="33" class="inner" />
+  <line x1="165" y1="26" x2="275" y2="26" class="inner" />
+  <line x1="165" y1="19" x2="275" y2="19" class="inner" />
+  <line x1="165" y1="12" x2="275" y2="12" class="inner" />
+  <text x="173.0" y="29.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">1</text>
+  <text x="195.0" y="29.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">连杆</text>
+  <text x="172.0" y="29.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">1</text>
+  <text x="175.0" y="29.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">橡胶</text>
+  <text x="173.0" y="22.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">2</text>
+  <text x="195.0" y="22.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">支座</text>
+  <text x="172.0" y="22.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">1</text>
+  <text x="175.0" y="22.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">SS 304</text>
+  <text x="173.0" y="15.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">3</text>
+  <text x="195.0" y="15.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">底座</text>
+  <text x="172.0" y="15.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">2</text>
+  <text x="175.0" y="15.5" text-anchor="middle" dominant-baseline="middle" font-size="6" class="text-sm ">HT200</text>
+  <text x="15" y="285" text-anchor="start" dominant-baseline="middle" font-size="6" class="text-sm gray">按 GB/T 16675.2-2012 绘制</text>
+</svg>

@@ -85,9 +85,7 @@ class HttpExecutor:
         for attempt in range(1, attempts + 1):
             try:
                 with self._httpx.Client(timeout=timeout_ms / 1000.0) as client:
-                    resp = client.request(
-                        method, url, headers=headers or {}, json=json_body
-                    )
+                    resp = client.request(method, url, headers=headers or {}, json=json_body)
                     if resp.status_code >= 500:
                         raise RuntimeError(f"上游 HTTP {resp.status_code}")
                     return ToolResult.success(
@@ -138,7 +136,16 @@ class SqlExecutor:
 
         # 拒绝直接传 SQL 字符串的常见特征
         sql_upper = template_name_or_sql.strip().upper()
-        sql_blacklist_keywords = ["SELECT", "INSERT", "UPDATE", "DELETE", "DROP", "CREATE", "ALTER", "WITH"]
+        sql_blacklist_keywords = [
+            "SELECT",
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+            "DROP",
+            "CREATE",
+            "ALTER",
+            "WITH",
+        ]
         if any(kw in sql_upper.split() for kw in sql_blacklist_keywords):
             return ToolResult.fail(
                 msg="禁止直接传 SQL 字符串，请使用预注册模板",
@@ -249,8 +256,10 @@ class ScriptExecutor:
         try:
             # 禁网：剥离代理相关环境变量
             safe_env = {
-                k: v for k, v in os.environ.items()
-                if not k.upper().startswith("HTTP_PROXY") and not k.upper().startswith("HTTPS_PROXY")
+                k: v
+                for k, v in os.environ.items()
+                if not k.upper().startswith("HTTP_PROXY")
+                and not k.upper().startswith("HTTPS_PROXY")
             }
 
             proc = subprocess.run(
@@ -264,7 +273,11 @@ class ScriptExecutor:
             elapsed = int((time.perf_counter() - start) * 1000)
             if proc.returncode == 0:
                 return ToolResult.success(
-                    data={"stdout": proc.stdout or "", "stderr": proc.stderr or "", "rc": proc.returncode},
+                    data={
+                        "stdout": proc.stdout or "",
+                        "stderr": proc.stderr or "",
+                        "rc": proc.returncode,
+                    },
                     msg="执行成功",
                     elapsed_ms=elapsed,
                 )
@@ -297,7 +310,9 @@ def execute_tool(tool_spec: Any, args: dict, trace_id: str | None = None) -> Too
 
     仅在需要显式路由时使用，默认情况各工具 executor 自行处理。
     """
-    target = tool_spec.target if hasattr(tool_spec, "target") else getattr(tool_spec, "target", "direct")
+    target = (
+        tool_spec.target if hasattr(tool_spec, "target") else getattr(tool_spec, "target", "direct")
+    )
 
     if target == "direct":
         start = time.perf_counter()
@@ -318,13 +333,23 @@ def execute_tool(tool_spec: Any, args: dict, trace_id: str | None = None) -> Too
             )
 
     if target == "sql":
-        return SqlExecutor().call(args.get("template", ""), args.get("params"),
-                                   timeout_ms=tool_spec.timeout_ms, retries=tool_spec.retries)
+        return SqlExecutor().call(
+            args.get("template", ""),
+            args.get("params"),
+            timeout_ms=tool_spec.timeout_ms,
+            retries=tool_spec.retries,
+        )
     if target == "http":
-        return HttpExecutor().call(args.get("url", ""), method=args.get("method", "GET"),
-                                   headers=args.get("headers"), json_body=args.get("json"),
-                                   timeout_ms=tool_spec.timeout_ms, retries=tool_spec.retries)
+        return HttpExecutor().call(
+            args.get("url", ""),
+            method=args.get("method", "GET"),
+            headers=args.get("headers"),
+            json_body=args.get("json"),
+            timeout_ms=tool_spec.timeout_ms,
+            retries=tool_spec.retries,
+        )
     if target == "script":
-        return ScriptExecutor().call(args.get("command", ""), args.get("args"),
-                                     timeout_ms=tool_spec.timeout_ms)
+        return ScriptExecutor().call(
+            args.get("command", ""), args.get("args"), timeout_ms=tool_spec.timeout_ms
+        )
     return ToolResult.fail(msg=f"未知 target: {target}", code="UNKNOWN_TARGET")

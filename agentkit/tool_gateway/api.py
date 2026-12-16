@@ -21,6 +21,7 @@ from .registry import REGISTRY, list_tools
 try:
     from fastapi import FastAPI, HTTPException  # type: ignore
     from pydantic import BaseModel  # type: ignore
+
     _HAS_FASTAPI = True
 except ImportError:
     _HAS_FASTAPI = False
@@ -146,6 +147,4 @@ else:
 
     def get_app():
         """运行时懒加载 FastAPI。"""
-        raise ImportError(
-            "FastAPI 未安装，请先 pip install fastapi 再运行 API server"
-        )
+        raise ImportError("FastAPI 未安装，请先 pip install fastapi 再运行 API server")

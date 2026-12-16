@@ -48,6 +48,7 @@ os.environ["SQLITE_PATH"] = _AUDIT_TEST_DB
 
 # 每次测试前重建审计表
 
+
 def _reset_audit_db() -> None:
     Path(_AUDIT_TEST_DB).parent.mkdir(parents=True, exist_ok=True)
     if Path(_AUDIT_TEST_DB).exists():
@@ -126,8 +127,10 @@ class TestRegistry:
         def foo(args, trace_id=None, **kwargs): ...
 
         try:
+
             @register(name="dup_tool", description="test2")
             def bar(args, trace_id=None, **kwargs): ...
+
             raise AssertionError("重复注册应抛 ValueError")
         except ValueError as e:
             assert "已被注册" in str(e)
@@ -268,16 +271,29 @@ class TestAudit:
     def test_record_and_query_trace(self):
         tid = "trace-test-0001"
         record_call(
-            tool="t1", args={"x": 1}, ok=True, msg="ok1",
-            elapsed_ms=12, trace_id=tid,
+            tool="t1",
+            args={"x": 1},
+            ok=True,
+            msg="ok1",
+            elapsed_ms=12,
+            trace_id=tid,
         )
         record_call(
-            tool="t2", args={"y": 2}, ok=False, msg="timeout", code="HTTP_TIMEOUT",
-            elapsed_ms=5000, trace_id=tid,
+            tool="t2",
+            args={"y": 2},
+            ok=False,
+            msg="timeout",
+            code="HTTP_TIMEOUT",
+            elapsed_ms=5000,
+            trace_id=tid,
         )
         record_call(
-            tool="t3", args={"z": 3}, ok=True, msg="ok3",
-            elapsed_ms=8, trace_id=tid,
+            tool="t3",
+            args={"z": 3},
+            ok=True,
+            msg="ok3",
+            elapsed_ms=8,
+            trace_id=tid,
         )
 
         rows = query_by_trace(tid)

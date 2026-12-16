@@ -19,6 +19,7 @@ from .ocr import OCRResult
 
 try:
     from pydantic import BaseModel, Field  # type: ignore
+
     _HAS_PYDANTIC = True
 except ImportError:
     _HAS_PYDANTIC = False
@@ -30,6 +31,7 @@ if _HAS_PYDANTIC:
 
     class TitleBlock(BaseModel):
         """标题栏：图名 / 图号 / 比例 / 版本 / 日期 / 视图。"""
+
         drawing_name: str | None = None
         drawing_no: str | None = None
         scale: str | None = None
@@ -39,24 +41,28 @@ if _HAS_PYDANTIC:
 
     class Dimension(BaseModel):
         """单条尺寸标注。"""
-        value: str | None = None     # 如 "30"
-        unit: str | None = None     # 如 "mm"
+
+        value: str | None = None  # 如 "30"
+        unit: str | None = None  # 如 "mm"
         hole_diameter: str | None = None  # 如 "φ10" 中的 "10"
 
     class PartNumber(BaseModel):
         """元件编号（圆圈里的数字）。"""
-        number: str | None = None    # 如 "3"
-        label: str | None = None     # 关联的零件名（从明细表交叉引用）
+
+        number: str | None = None  # 如 "3"
+        label: str | None = None  # 关联的零件名（从明细表交叉引用）
 
     class PartListItem(BaseModel):
         """明细表一行。"""
-        seq: str | None = None      # 序号
-        name: str | None = None     # 名称
-        quantity: str | None = None # 数量
-        material: str | None = None # 材料
+
+        seq: str | None = None  # 序号
+        name: str | None = None  # 名称
+        quantity: str | None = None  # 数量
+        material: str | None = None  # 材料
 
     class DrawingElements(BaseModel):
         """一张图抽取出的全部结构化要素。"""
+
         source_path: str = ""
         title_block: TitleBlock | None = None
         dimensions: list[Dimension] = Field(default_factory=list)
@@ -204,7 +210,7 @@ def _extract_dimensions(lines: list[str]) -> list[Dimension]:
         dm = _DIM_VAL_RE.search(ln)
         if dm:
             dim.value = dm.group(1)
-            dim.unit = (dm.group(2) or "mm")
+            dim.unit = dm.group(2) or "mm"
             out.append(dim)
 
     return out
@@ -241,7 +247,7 @@ def _extract_parts_list(lines: list[str]) -> list[PartListItem]:
         return out
 
     # 表头之后，尝试解析每一行
-    for ln in lines[header_idx + 1:]:
+    for ln in lines[header_idx + 1 :]:
         ln = ln.strip()
         if not ln:
             continue

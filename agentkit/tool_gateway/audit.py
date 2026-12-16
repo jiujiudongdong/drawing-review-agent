@@ -135,9 +135,17 @@ def record_call(
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                trace_id, tool, tenant, role,
-                args_json, result_json,
-                1 if ok else 0, code, msg, elapsed_ms, created_at,
+                trace_id,
+                tool,
+                tenant,
+                role,
+                args_json,
+                result_json,
+                1 if ok else 0,
+                code,
+                msg,
+                elapsed_ms,
+                created_at,
             ),
         )
         return str(cur.lastrowid) or ""
@@ -222,7 +230,9 @@ def query_failures(limit: int = 100) -> list[dict[str, Any]]:
 # =============================================================
 
 
-def audit(tool_name: str, tenant: str = "default") -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+def audit(
+    tool_name: str, tenant: str = "default"
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """装饰器：包住 executor 自动落库审计。
 
     用法：
@@ -245,22 +255,36 @@ def audit(tool_name: str, tenant: str = "default") -> Callable[[Callable[..., An
 
             if result is None:
                 record_call(
-                    tool=tool_name, args=args, ok=False,
-                    msg=f"executor threw: {exec_error}", code="EXECUTOR_THREW",
-                    elapsed_ms=elapsed, trace_id=trace_id, tenant=tenant,
+                    tool=tool_name,
+                    args=args,
+                    ok=False,
+                    msg=f"executor threw: {exec_error}",
+                    code="EXECUTOR_THREW",
+                    elapsed_ms=elapsed,
+                    trace_id=trace_id,
+                    tenant=tenant,
                 )
                 from .models import ToolResult
-                return ToolResult.fail(msg=f"工具执行异常：{exec_error}", code="EXECUTOR_THREW",
-                                        elapsed_ms=elapsed, trace_id=trace_id)
+
+                return ToolResult.fail(
+                    msg=f"工具执行异常：{exec_error}",
+                    code="EXECUTOR_THREW",
+                    elapsed_ms=elapsed,
+                    trace_id=trace_id,
+                )
 
             # result 应为 ToolResult
             try:
                 result.elapsed_ms = result.elapsed_ms or elapsed
                 result.trace_id = result.trace_id or trace_id
                 record_call(
-                    tool=tool_name, args=args, ok=result.ok,
-                    msg=result.msg, code=result.code,
-                    elapsed_ms=result.elapsed_ms, trace_id=result.trace_id,
+                    tool=tool_name,
+                    args=args,
+                    ok=result.ok,
+                    msg=result.msg,
+                    code=result.code,
+                    elapsed_ms=result.elapsed_ms,
+                    trace_id=result.trace_id,
                     tenant=kwargs.get("tenant", tenant),
                     role=kwargs.get("role", "default"),
                     data_summary=result.data,
@@ -268,6 +292,7 @@ def audit(tool_name: str, tenant: str = "default") -> Callable[[Callable[..., An
             except Exception as ae:
                 # 审计本身不能让主调用失败
                 import sys
+
                 print(f"[audit] 记录失败（不影响主流程）: {ae}", file=sys.stderr)
 
             return result

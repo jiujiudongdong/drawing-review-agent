@@ -14,6 +14,7 @@ from typing import Any
 try:
     from fastapi import FastAPI, File, HTTPException, UploadFile  # type: ignore
     from pydantic import BaseModel  # type: ignore
+
     _HAS_FASTAPI = True
 except ImportError:
     _HAS_FASTAPI = False
@@ -49,7 +50,6 @@ def _ok(data: Any, msg: str = "ok", **extra: Any) -> dict[str, Any]:
 # =============================================================
 
 if _HAS_FASTAPI:
-
     app = FastAPI(
         title="drawing-review-agent",
         description="审图 API — 上传图纸 → 现象+条款+复核等级",
@@ -68,6 +68,7 @@ if _HAS_FASTAPI:
         人工复核节点在 API 层被 mock 为"auto_pass"，生产环境换成 interrupt 服务。
         """
         import time
+
         start = time.perf_counter()
         trace_id = resume_trace_id or uuid.uuid4().hex[:12]
 
@@ -82,6 +83,7 @@ if _HAS_FASTAPI:
             tmp_path.write_bytes(content)
 
             from app.graph.pipeline import run_pipeline
+
             state = run_pipeline(
                 image_path=str(tmp_path),
                 trace_id=trace_id,
@@ -90,6 +92,7 @@ if _HAS_FASTAPI:
 
             # 入库（data_platform）
             from agentkit.data_platform.core import ingest, init_schema, parse
+
             init_schema()
             parsed = parse(state.elements, state.ocr_result)
             record_id = ingest(parsed, trace_id=trace_id)
@@ -97,6 +100,7 @@ if _HAS_FASTAPI:
             # 审计（tool_gateway）
             from agentkit.tool_gateway.audit import init_db as audit_init
             from agentkit.tool_gateway.audit import record_call
+
             audit_init()
             record_call(
                 tool="review",
@@ -139,6 +143,7 @@ if _HAS_FASTAPI:
         args = args or {}
         try:
             from agentkit.tool_gateway import REGISTRY, execute_tool, run_guards
+
             spec = REGISTRY.get(name)
             if spec is None or not spec.enabled:
                 raise HTTPException(status_code=404, detail=f"工具 '{name}' 未注册或未启用")
@@ -171,6 +176,7 @@ if _HAS_FASTAPI:
     async def list_tools() -> dict[str, Any]:
         try:
             from agentkit.tool_gateway.api import to_openai_tools
+
             return _ok(data=to_openai_tools())
         except Exception as e:
             return _err(msg=str(e), code="LIST_TOOLS_ERROR")
@@ -241,9 +247,7 @@ else:
     app = None  # type: ignore
 
     def get_app():
-        raise ImportError(
-            "FastAPI 未安装，请先 pip install fastapi 再运行 API server"
-        )
+        raise ImportError("FastAPI 未安装，请先 pip install fastapi 再运行 API server")
 
 
 def main() -> None:

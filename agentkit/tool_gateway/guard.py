@@ -114,6 +114,7 @@ def reset_rate_limit() -> None:
 # 4. 熔断
 # =============================================================
 
+
 class _CircuitState:
     """单次熔断实例：记录错误率 + 最近一次错误时间。"""
 
@@ -130,8 +131,8 @@ _circuits: dict[str, _CircuitState] = {}
 _circuit_half_open: set[str] = set()  # 半开工具名
 
 CIRCUIT_FAIL_WINDOW_SEC = 30  # 错误率计算窗口
-CIRCUIT_THRESHOLD = 0.3       # 30%
-CIRCUIT_OPEN_SEC = 60         # 熔断开放期
+CIRCUIT_THRESHOLD = 0.3  # 30%
+CIRCUIT_OPEN_SEC = 60  # 熔断开放期
 
 
 def _get_circuit(tool_name: str) -> _CircuitState:

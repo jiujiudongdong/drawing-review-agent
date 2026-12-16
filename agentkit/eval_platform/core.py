@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass, field
 @dataclass
 class EvalRun:
     """一次评测运行的汇总。"""
+
     run_id: str
     dataset_name: str
     total: int

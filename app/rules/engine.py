@@ -27,10 +27,10 @@ class RuleResult:
     rule_id: str
     standard: str
     clause: str
-    status: str          # pass / fail / not_applicable
+    status: str  # pass / fail / not_applicable
     severity: str = "warning"
-    message: str = ""    # 人话结论
-    evidence: str = ""   # 涉及哪个元素、实际值、期望值
+    message: str = ""  # 人话结论
+    evidence: str = ""  # 涉及哪个元素、实际值、期望值
 
     def model_dump(self) -> dict:
         return asdict(self)
@@ -90,21 +90,29 @@ def _eval_rule(rule: Rule, elements: Any) -> RuleResult:
         if isinstance(value, list):
             if len(value) >= 1:
                 return RuleResult(
-                    rule_id=rule.rule_id, standard=rule.standard, clause=rule.clause,
-                    status="pass", severity=rule.severity,
+                    rule_id=rule.rule_id,
+                    standard=rule.standard,
+                    clause=rule.clause,
+                    status="pass",
+                    severity=rule.severity,
                     message=f"字段 '{rule.target_field}' 存在 {len(value)} 条，符合要求。",
                     evidence=f"期望 ≥1，实际 {len(value)}",
                 )
             return RuleResult(
-                rule_id=rule.rule_id, standard=rule.standard, clause=rule.clause,
-                status="fail", severity=rule.severity,
+                rule_id=rule.rule_id,
+                standard=rule.standard,
+                clause=rule.clause,
+                status="fail",
+                severity=rule.severity,
                 message=f"字段 '{rule.target_field}' 为空，不符合要求。",
                 evidence="期望 ≥1，实际 0",
             )
         # 不是 list → 按字符串处理
         if isinstance(value, str):
             return RuleResult(
-                rule_id=rule.rule_id, standard=rule.standard, clause=rule.clause,
+                rule_id=rule.rule_id,
+                standard=rule.standard,
+                clause=rule.clause,
                 status="pass" if value else "fail",
                 severity=rule.severity,
                 message=f"字段 '{rule.target_field}' {'' if value else '未'} 为空。",
@@ -115,7 +123,9 @@ def _eval_rule(rule: Rule, elements: Any) -> RuleResult:
     if rule.expected == "non_empty":
         ok = isinstance(value, str) and bool(value.strip())
         return RuleResult(
-            rule_id=rule.rule_id, standard=rule.standard, clause=rule.clause,
+            rule_id=rule.rule_id,
+            standard=rule.standard,
+            clause=rule.clause,
             status="pass" if ok else "fail",
             severity=rule.severity,
             message=f"字段 '{rule.target_field}' 值{'' if ok else '未'}填写。",
@@ -130,7 +140,9 @@ def _eval_rule(rule: Rule, elements: Any) -> RuleResult:
         except re.error:
             ok = False
         return RuleResult(
-            rule_id=rule.rule_id, standard=rule.standard, clause=rule.clause,
+            rule_id=rule.rule_id,
+            standard=rule.standard,
+            clause=rule.clause,
             status="pass" if ok else "fail",
             severity=rule.severity,
             message=f"字段 '{rule.target_field}' 格式{'符合' if ok else '不符合'} {pattern!r}。",
@@ -143,7 +155,9 @@ def _eval_rule(rule: Rule, elements: Any) -> RuleResult:
         forbidden = str(rule.expected)
         ok = forbidden not in val_s
         return RuleResult(
-            rule_id=rule.rule_id, standard=rule.standard, clause=rule.clause,
+            rule_id=rule.rule_id,
+            standard=rule.standard,
+            clause=rule.clause,
             status="pass" if ok else "fail",
             severity=rule.severity,
             message=f"字段 '{rule.target_field}' {'未' if ok else '已'} 出现禁止值 {forbidden!r}。",
@@ -152,7 +166,9 @@ def _eval_rule(rule: Rule, elements: Any) -> RuleResult:
 
     # 7. 兜底：类型未知 → not_applicable
     return RuleResult(
-        rule_id=rule.rule_id, standard=rule.standard, clause=rule.clause,
+        rule_id=rule.rule_id,
+        standard=rule.standard,
+        clause=rule.clause,
         status="not_applicable",
         severity=rule.severity,
         message=f"规则类型 '{rule.type}' 暂未实现，跳过。",

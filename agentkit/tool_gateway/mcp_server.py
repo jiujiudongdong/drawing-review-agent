@@ -23,6 +23,7 @@ from .registry import REGISTRY, ToolSpec
 
 try:
     from mcp.server.fastmcp import FastMCP  # type: ignore
+
     _HAS_MCP = True
 except ImportError:
     _HAS_MCP = False
@@ -31,6 +32,7 @@ except ImportError:
 # =============================================================
 # 鉴权 / 限流 / 审计 钩子
 # =============================================================
+
 
 # 注：这些钩子是"每个 MCP 服务器实例"的，支持按 tenant 粒度差异化
 class McpContext:
@@ -52,7 +54,11 @@ def _build_mcp_tool_handlers() -> dict[str, Callable[[Any], Any]]:
         # TODO: 实现 FastMCP 的 @mcp.tool 注册；当前返回一个 callable stub
         # 注意：默认参数绑定 name/spec，避免闭包循环变量晚期绑定（B023）
         async def _handler(request: Any, _name: str = name, _spec: ToolSpec = spec) -> Any:
-            args = getattr(request, "params", {}).get("arguments", {}) if hasattr(request, "params") else (request or {})
+            args = (
+                getattr(request, "params", {}).get("arguments", {})
+                if hasattr(request, "params")
+                else (request or {})
+            )
 
             blocked = run_guards(tool_name=_name, args=args)
             if blocked is not None:

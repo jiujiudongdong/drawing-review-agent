@@ -28,6 +28,7 @@ from typing import Any
 
 try:
     import yaml  # type: ignore
+
     _HAS_YAML = True
 except ImportError:
     _HAS_YAML = False
@@ -44,9 +45,9 @@ class Rule:
     rule_id: str
     standard: str
     clause: str
-    type: str               # must_exist / must_match / must_not_exist / compare
+    type: str  # must_exist / must_match / must_not_exist / compare
     target_field: str
-    expected: Any = None    # str / int / float / pattern 字符串
+    expected: Any = None  # str / int / float / pattern 字符串
     severity: str = "warning"
     description: str = ""
 
@@ -60,45 +61,73 @@ class Rule:
 
 _FALLBACK_RULES: list[dict[str, Any]] = [
     {
-        "rule_id": "TB-001", "standard": "GB/T 4458.4-2003", "clause": "5.1",
-        "type": "must_exist", "target_field": "title_block.drawing_no",
-        "expected": "non_empty", "severity": "error",
+        "rule_id": "TB-001",
+        "standard": "GB/T 4458.4-2003",
+        "clause": "5.1",
+        "type": "must_exist",
+        "target_field": "title_block.drawing_no",
+        "expected": "non_empty",
+        "severity": "error",
         "description": "标题栏必须有图号，便于图纸管理与追溯。",
     },
     {
-        "rule_id": "TB-002", "standard": "GB/T 4458.4-2003", "clause": "5.1",
-        "type": "must_exist", "target_field": "title_block.scale",
-        "expected": "non_empty", "severity": "warning",
+        "rule_id": "TB-002",
+        "standard": "GB/T 4458.4-2003",
+        "clause": "5.1",
+        "type": "must_exist",
+        "target_field": "title_block.scale",
+        "expected": "non_empty",
+        "severity": "warning",
         "description": "标题栏应标注明比例，方便缩放换算。",
     },
     {
-        "rule_id": "TB-003", "standard": "GB/T 4458.4-2003", "clause": "5.1",
-        "type": "must_exist", "target_field": "title_block.date",
-        "expected": "non_empty", "severity": "warning",
+        "rule_id": "TB-003",
+        "standard": "GB/T 4458.4-2003",
+        "clause": "5.1",
+        "type": "must_exist",
+        "target_field": "title_block.date",
+        "expected": "non_empty",
+        "severity": "warning",
         "description": "标题栏应注明日期，便于版本追溯。",
     },
     {
-        "rule_id": "TB-004", "standard": "GB/T 4458.4-2003", "clause": "5.1",
-        "type": "must_match", "target_field": "title_block.scale",
-        "expected_pattern": r"^\d+[:：]\d+$", "severity": "warning",
+        "rule_id": "TB-004",
+        "standard": "GB/T 4458.4-2003",
+        "clause": "5.1",
+        "type": "must_match",
+        "target_field": "title_block.scale",
+        "expected_pattern": r"^\d+[:：]\d+$",
+        "severity": "warning",
         "description": "比例应为 '整数:整数' 格式，如 '1:2'、'5:1'。",
     },
     {
-        "rule_id": "TB-005", "standard": "GB/T 4458.4-2003", "clause": "5.1",
-        "type": "must_match", "target_field": "title_block.date",
-        "expected_pattern": r"^\d{4}-\d{1,2}-\d{1,2}$", "severity": "warning",
+        "rule_id": "TB-005",
+        "standard": "GB/T 4458.4-2003",
+        "clause": "5.1",
+        "type": "must_match",
+        "target_field": "title_block.date",
+        "expected_pattern": r"^\d{4}-\d{1,2}-\d{1,2}$",
+        "severity": "warning",
         "description": "日期应为 YYYY-MM-DD 格式。",
     },
     {
-        "rule_id": "DIM-001", "standard": "GB/T 4458.4-2003", "clause": "3.2.1",
-        "type": "must_exist", "target_field": "dimensions",
-        "expected": "min_length_1", "severity": "warning",
+        "rule_id": "DIM-001",
+        "standard": "GB/T 4458.4-2003",
+        "clause": "3.2.1",
+        "type": "must_exist",
+        "target_field": "dimensions",
+        "expected": "min_length_1",
+        "severity": "warning",
         "description": "工程图通常应至少包含一条尺寸标注（线性或直径），完全无标注时请人工复核。",
     },
     {
-        "rule_id": "PL-001", "standard": "GB/T 4458.4-2003", "clause": "6.2",
-        "type": "must_exist", "target_field": "parts_list",
-        "expected": "min_length_1", "severity": "info",
+        "rule_id": "PL-001",
+        "standard": "GB/T 4458.4-2003",
+        "clause": "6.2",
+        "type": "must_exist",
+        "target_field": "parts_list",
+        "expected": "min_length_1",
+        "severity": "info",
         "description": "装配类图纸应附有明细表；零件图可能无，按图纸类型判适用性。",
     },
 ]

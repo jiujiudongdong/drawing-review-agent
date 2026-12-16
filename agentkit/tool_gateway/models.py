@@ -27,9 +27,13 @@ class ToolResult:
     trace_id: str | None = None
 
     @classmethod
-    def success(cls, data: Any = None, msg: str = "", elapsed_ms: int = 0, trace_id: str | None = None) -> ToolResult:
+    def success(
+        cls, data: Any = None, msg: str = "", elapsed_ms: int = 0, trace_id: str | None = None
+    ) -> ToolResult:
         return cls(ok=True, data=data, msg=msg, code="OK", elapsed_ms=elapsed_ms, trace_id=trace_id)
 
     @classmethod
-    def fail(cls, msg: str, code: str = "", elapsed_ms: int = 0, trace_id: str | None = None) -> ToolResult:
+    def fail(
+        cls, msg: str, code: str = "", elapsed_ms: int = 0, trace_id: str | None = None
+    ) -> ToolResult:
         return cls(ok=False, msg=msg, code=code, elapsed_ms=elapsed_ms, trace_id=trace_id)

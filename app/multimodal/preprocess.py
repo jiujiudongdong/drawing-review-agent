@@ -16,6 +16,7 @@ from .models import PreprocessResult
 try:
     import cv2  # type: ignore
     import numpy as np  # type: ignore
+
     _HAS_CV2 = True
 except ImportError:
     _HAS_CV2 = False
@@ -108,7 +109,9 @@ def deskew(img, *, max_angle_deg: float = 15.0) -> tuple[object | None, float | 
     h, w = img.shape[:2]
     M = cv2.getRotationMatrix2D((w / 2, h / 2), median, 1.0)
     rotated = cv2.warpAffine(
-        img, M, (w, h),
+        img,
+        M,
+        (w, h),
         flags=cv2.INTER_CUBIC,
         borderMode=cv2.BORDER_REPLICATE,
     )

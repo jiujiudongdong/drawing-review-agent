@@ -1,4 +1,5 @@
 """第 4 段 冒烟：guard + demo_tools + api schema。"""
+
 import sys
 
 sys.path.insert(0, ".")
@@ -50,11 +51,15 @@ _t("code=PERMISSION_DENIED", blocked.code == "PERMISSION_DENIED")
 print("\n=== 5. save_review_note：admin 正常调用 ===")
 blocked2 = run_guards(tool_name="save_review_note", args={}, role="admin", tenant="t1")
 _t("通过风控", blocked2 is None)
-r = execute_tool(REGISTRY["save_review_note"], {"drawing_no": "D001", "clause": "3.2", "note": "OK"})
+r = execute_tool(
+    REGISTRY["save_review_note"], {"drawing_no": "D001", "clause": "3.2", "note": "OK"}
+)
 _t("ok=True", r.ok)
 
 print("\n=== 6. 注入拦截 ===")
-blocked3 = run_guards(tool_name="query_spec_clause", args={"clause": "1; DROP TABLE t"}, role="admin", tenant="t1")
+blocked3 = run_guards(
+    tool_name="query_spec_clause", args={"clause": "1; DROP TABLE t"}, role="admin", tenant="t1"
+)
 _t("返回 ToolResult", blocked3 is not None)
 _t("code=INJECTION_BLOCKED", blocked3.code == "INJECTION_BLOCKED")
 

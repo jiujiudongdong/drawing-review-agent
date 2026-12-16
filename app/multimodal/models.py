@@ -22,6 +22,7 @@ from typing import Any
 
 try:
     from pydantic import BaseModel, Field  # type: ignore
+
     _HAS_PYDANTIC = True
 except ImportError:
     _HAS_PYDANTIC = False
@@ -34,6 +35,7 @@ if _HAS_PYDANTIC:
 
     class TextLine(BaseModel):
         """OCR 识别出的一行文字。"""
+
         text: str
         bbox: list[list[float]]  # [[x1,y1],[x2,y2],[x3,y3],[x4,y4]]
         confidence: float = Field(ge=0.0, le=1.0)
@@ -41,6 +43,7 @@ if _HAS_PYDANTIC:
 
     class OCRResult(BaseModel):
         """OCR 完整结果。"""
+
         lines: list[TextLine] = Field(default_factory=list)
         image_size: tuple[int, int] = (0, 0)  # (W, H)
         source_path: str = ""
@@ -48,6 +51,7 @@ if _HAS_PYDANTIC:
 
     class PreprocessResult(BaseModel):
         """预处理结果（图像以 numpy ndarray 形式持有）。"""
+
         image: Any = None  # numpy.ndarray 或 PIL.Image
         width: int = 0
         height: int = 0

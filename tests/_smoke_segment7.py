@@ -1,15 +1,24 @@
 """第 7 段 冒烟：platform sync + graph pipeline + config + metrics 可渲染。"""
+
 import sys
 from pathlib import Path
 
 sys.path.insert(0, ".")
 
-_P = 0; _F = 0; _FS = []
+_P = 0
+_F = 0
+_FS = []
+
 
 def _t(name, cond, detail=""):
     global _P, _F
-    if cond: _P += 1; print(f"  OK  {name}")
-    else:    _F += 1; _FS.append(name); print(f"  FAIL {name} — {detail}")
+    if cond:
+        _P += 1
+        print(f"  OK  {name}")
+    else:
+        _F += 1
+        _FS.append(name)
+        print(f"  FAIL {name} — {detail}")
 
 
 print("\n=== 1. RunConfig 新字段（追加，不改既有）===")
@@ -53,7 +62,11 @@ state = run_pipeline(
 )
 _t("返回 ReviewState", isinstance(state, ReviewState))
 _t("有 trace_id", bool(state.trace_id))
-_t("节点数 = 6", len(state.node_traces) == 6, f"got {len(state.node_traces)}: {[n.node for n in state.node_traces]}")
+_t(
+    "节点数 = 6",
+    len(state.node_traces) == 6,
+    f"got {len(state.node_traces)}: {[n.node for n in state.node_traces]}",
+)
 _t("retry_count 字段存在", hasattr(state, "retry_count"))
 
 # 每个节点有 trace_id + elapsed_ms
@@ -64,8 +77,10 @@ print("\n=== 5. vision_reason 产出 phenomena（不得给定论）===")
 _t("phenomena 是 list", isinstance(state.phenomena, list))
 if state.phenomena:
     p = state.phenomena[0]
-    _t("每个 phenomenon 含 phenomenon / location / candidate_clauses",
-       all(k in p for k in ("phenomenon", "location", "candidate_clauses")))
+    _t(
+        "每个 phenomenon 含 phenomenon / location / candidate_clauses",
+        all(k in p for k in ("phenomenon", "location", "candidate_clauses")),
+    )
     # 必须没有 overall / verdict 字段
     _t("phenomenon 不带 verdict 字段", "verdict" not in p and "overall" not in p)
 
@@ -87,7 +102,9 @@ node_human_review(state2, interrupt_fn=lambda q, s: "manual_fix")
 _t("human_decision=manual_fix", state2.human_decision == "manual_fix")
 
 print("\n=== 7. docs/metrics.md 可读取 ===")
-_md = Path("docs/metrics.md").read_text(encoding="utf-8") if Path("docs/metrics.md").exists() else ""
+_md = (
+    Path("docs/metrics.md").read_text(encoding="utf-8") if Path("docs/metrics.md").exists() else ""
+)
 _t("文件存在", bool(_md))
 _t("含 EDR 公式", "要素检出率" in _md and "EDR" in _md)
 _t("含 FPR 公式", "误报率" in _md and "FPR" in _md)
@@ -95,6 +112,7 @@ _t("含 FNR 公式", "漏报率" in _md and "FNR" in _md)
 
 print("\n" + "=" * 60)
 print(f"  PASSED: {_P}  /  FAILED: {_F}")
-if _FS: print(f"  FAILURES: {_FS}")
+if _FS:
+    print(f"  FAILURES: {_FS}")
 print("=" * 60)
 sys.exit(0 if _F == 0 else 1)

@@ -15,6 +15,7 @@ from .models import OCRResult, TextLine
 # PaddleOCR 可选
 try:
     from paddleocr import PaddleOCR  # type: ignore
+
     _HAS_PADDLE = True
 except ImportError:
     _HAS_PADDLE = False
@@ -128,11 +129,23 @@ def _mock_result(source_path: str, start_time: float, *, reason: str) -> OCRResu
     if reason == "paddleocr_not_installed":
         # 给几条典型的"工程图场景"示意文字，方便端到端测试
         mock_lines = [
-            TextLine(text="MOCK OCR", bbox=[[10, 10], [100, 10], [100, 30], [10, 30]], confidence=0.95),
-            TextLine(text="SYNTHETIC DRAWING", bbox=[[10, 40], [150, 40], [150, 60], [10, 60]], confidence=0.92),
-            TextLine(text="2026-12-14", bbox=[[10, 70], [90, 70], [90, 90], [10, 90]], confidence=0.88),
-            TextLine(text="低置信度示例", bbox=[[10, 100], [100, 100], [100, 120], [10, 120]],
-                     confidence=0.45, needs_manual=True),
+            TextLine(
+                text="MOCK OCR", bbox=[[10, 10], [100, 10], [100, 30], [10, 30]], confidence=0.95
+            ),
+            TextLine(
+                text="SYNTHETIC DRAWING",
+                bbox=[[10, 40], [150, 40], [150, 60], [10, 60]],
+                confidence=0.92,
+            ),
+            TextLine(
+                text="2026-12-14", bbox=[[10, 70], [90, 70], [90, 90], [10, 90]], confidence=0.88
+            ),
+            TextLine(
+                text="低置信度示例",
+                bbox=[[10, 100], [100, 100], [100, 120], [10, 120]],
+                confidence=0.45,
+                needs_manual=True,
+            ),
         ]
     else:
         mock_lines = []

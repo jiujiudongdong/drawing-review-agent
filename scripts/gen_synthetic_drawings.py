@@ -101,7 +101,16 @@ def _new_svg(w: int, h: int) -> ET.Element:
     return svg
 
 
-def _text(svg: ET.Element, x: float, y: float, s: str, size: int = 7, *, anchor: str = "middle", extra_class: str = "") -> None:
+def _text(
+    svg: ET.Element,
+    x: float,
+    y: float,
+    s: str,
+    size: int = 7,
+    *,
+    anchor: str = "middle",
+    extra_class: str = "",
+) -> None:
     """往 SVG 里加一段文本。"""
     cls = f"text-sm {extra_class}" if size <= 6 else f"text {extra_class}"
     if size >= 9:
@@ -424,15 +433,24 @@ def _generate_one(
 def main() -> int:
     parser = argparse.ArgumentParser(description="生成合成工程图（纯标准库，无需 pip install）")
     parser.add_argument(
-        "-n", "--count", type=int, default=25,
+        "-n",
+        "--count",
+        type=int,
+        default=25,
         help="生成数量（默认 25，建议范围 20~30）",
     )
     parser.add_argument(
-        "-o", "--out-dir", type=Path, default=Path("data/synthetic"),
+        "-o",
+        "--out-dir",
+        type=Path,
+        default=Path("data/synthetic"),
         help="输出目录（默认 data/synthetic）",
     )
     parser.add_argument(
-        "-s", "--seed", type=int, default=DEFAULT_SEED,
+        "-s",
+        "--seed",
+        type=int,
+        default=DEFAULT_SEED,
         help="随机种子（默认可复现）",
     )
     args = parser.parse_args()

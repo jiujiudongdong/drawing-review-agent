@@ -70,10 +70,7 @@ def query_spec_clause(args: dict, trace_id: str | None = None, **kwargs: Any) ->
     if not standard or not clause:
         return ToolResult.fail(msg="缺少参数 standard 或 clause", code="MISSING_PARAM")
 
-    matches = [
-        r for r in _SPEC_CLAUSES
-        if r["standard"] == standard and r["clause"] == clause
-    ]
+    matches = [r for r in _SPEC_CLAUSES if r["standard"] == standard and r["clause"] == clause]
 
     if not matches:
         return ToolResult.fail(
@@ -143,11 +140,13 @@ def save_review_note(args: dict, trace_id: str | None = None, **kwargs: Any) -> 
 # =============================================================
 
 
-_OCR_MOCK_OUT = json.dumps({
-    "text": "FULL NAMEPLATE\n2026-12-14\nMATERIAL: 45#\nQTY: 1",
-    "lines": ["FULL NAMEPLATE", "2026-12-14", "MATERIAL: 45#", "QTY: 1"],
-    "confidence": 0.92,
-})
+_OCR_MOCK_OUT = json.dumps(
+    {
+        "text": "FULL NAMEPLATE\n2026-12-14\nMATERIAL: 45#\nQTY: 1",
+        "lines": ["FULL NAMEPLATE", "2026-12-14", "MATERIAL: 45#", "QTY: 1"],
+        "confidence": 0.92,
+    }
+)
 
 
 @register(

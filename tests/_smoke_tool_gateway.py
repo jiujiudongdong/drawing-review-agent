@@ -87,9 +87,11 @@ _section("2. 注册表 & 装饰器")
 
 _BEFORE = set(REGISTRY.keys())
 
+
 @register(name="smoke_hello", description="当需要打招呼时用。")
 def smoke_hello(args, trace_id=None, **kwargs):
     return ToolResult.success(data=f"hi {args.get('name', 'world')}")
+
 
 _check("工具已注册", "smoke_hello" in REGISTRY)
 spec = REGISTRY["smoke_hello"]
@@ -132,8 +134,11 @@ _section("4. HTTP 执行器（不可达地址必须返回 ToolResult.fail）")
 he = HttpExecutor()
 r = he.call("http://localhost:1/nope", timeout_ms=3000, retries=0)
 _check("不可达地址返回 ToolResult.fail", r.ok is False)
-_check("错误码属于预期集合", r.code in ("HTTP_NOT_INSTALLED", "HTTP_ERROR", "HTTP_TIMEOUT"),
-       detail=f"got {r.code}")
+_check(
+    "错误码属于预期集合",
+    r.code in ("HTTP_NOT_INSTALLED", "HTTP_ERROR", "HTTP_TIMEOUT"),
+    detail=f"got {r.code}",
+)
 
 # =======================================================
 # Script executor（白名单 + 超时）
@@ -182,7 +187,15 @@ _check("嵌套敏感字段也脱敏", "hunter2" not in _san["nested"]["password"
 # 落库 + 查询
 TID = "trace-smoke-9999"
 record_call(tool="audit_t1", args={"x": 1}, ok=True, msg="ok1", elapsed_ms=10, trace_id=TID)
-record_call(tool="audit_t2", args={"y": 2}, ok=False, msg="timeout", code="HTTP_TIMEOUT", elapsed_ms=5000, trace_id=TID)
+record_call(
+    tool="audit_t2",
+    args={"y": 2},
+    ok=False,
+    msg="timeout",
+    code="HTTP_TIMEOUT",
+    elapsed_ms=5000,
+    trace_id=TID,
+)
 record_call(tool="audit_t3", args={"z": 3}, ok=True, msg="ok3", elapsed_ms=5, trace_id=TID)
 
 rows = query_by_trace(TID)
@@ -207,10 +220,10 @@ _check("HARD: 脱敏生效 (手机号)", mask("13800138000") != "13800138000")
 # 打印汇总
 # =======================================================
 
-print(f"\n{'='*60}")
+print(f"\n{'=' * 60}")
 print(f"  PASSED: {_PASS}  /  FAILED: {_FAIL}")
 if _FAILURES:
     print(f"  FAILURES: {_FAILURES}")
-print(f"{'='*60}")
+print(f"{'=' * 60}")
 
 sys.exit(0 if _FAIL == 0 else 1)

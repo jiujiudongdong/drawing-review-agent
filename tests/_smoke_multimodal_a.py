@@ -1,6 +1,7 @@
 """
 多模态 A 冒烟：import + pipeline 缺依赖降级 + OCR mock。
 """
+
 import sys
 
 sys.path.insert(0, ".")
@@ -27,8 +28,10 @@ def _t(name: str, cond: bool, detail: str = ""):
 print("\n=== 1. 模块导入 ===")
 _t("preprocess 导入成功", True)
 _t("ocr 导入成功", True)
-_t("models 三个 dataclass 可实例化", all([TextLine(text="a", bbox=[[0, 0]] * 4, confidence=0.9),
-                                           OCRResult(), PreprocessResult()]))
+_t(
+    "models 三个 dataclass 可实例化",
+    all([TextLine(text="a", bbox=[[0, 0]] * 4, confidence=0.9), OCRResult(), PreprocessResult()]),
+)
 
 print("\n=== 2. models 字段访问 / model_dump ===")
 tl = TextLine(text="hello", bbox=[[0, 0], [10, 0], [10, 20], [0, 20]], confidence=0.85)

@@ -28,8 +28,9 @@ from agentkit.common.db import _resolve_path  # noqa: F401  备用
 @dataclass
 class NodeTrace:
     """单个节点执行记录（trace_id + 耗时 + 产出摘要）。"""
+
     node: str
-    status: str = "ok"          # ok / skipped / error / interrupted
+    status: str = "ok"  # ok / skipped / error / interrupted
     elapsed_ms: int = 0
     note: str = ""
 
@@ -37,15 +38,16 @@ class NodeTrace:
 @dataclass
 class ReviewState:
     """编排全局 State。**必须有 retry_count**。"""
+
     trace_id: str
     image_path: str = ""
-    preprocessed: Any = None     # PreprocessResult (缺依赖时 None)
-    ocr_result: Any = None        # OCRResult
-    elements: Any = None         # DrawingElements
+    preprocessed: Any = None  # PreprocessResult (缺依赖时 None)
+    ocr_result: Any = None  # OCRResult
+    elements: Any = None  # DrawingElements
     rule_results: list[Any] = field(default_factory=list)  # list[RuleResult]
     phenomena: list[dict[str, Any]] = field(default_factory=list)  # vision_reason 产出
     need_human: bool = False
-    human_decision: str | None = None   # "pass" / "manual_fix" / "re_run" / None
+    human_decision: str | None = None  # "pass" / "manual_fix" / "re_run" / None
     retry_count: int = 0
     node_traces: list[NodeTrace] = field(default_factory=list)
 
@@ -86,13 +88,22 @@ def node_preprocess(state: ReviewState) -> None:
     t0 = time.perf_counter()
     try:
         from app.multimodal import preprocess
+
         result = preprocess.run_pipeline(state.image_path)
         state.preprocessed = result
     except Exception as e:
-        state.node_traces.append(NodeTrace("preprocess", "error", int((time.perf_counter() - t0) * 1000), str(e)))
+        state.node_traces.append(
+            NodeTrace("preprocess", "error", int((time.perf_counter() - t0) * 1000), str(e))
+        )
         return
-    state.node_traces.append(NodeTrace("preprocess", "ok", int((time.perf_counter() - t0) * 1000),
-                                         ",".join(result.steps_applied)))
+    state.node_traces.append(
+        NodeTrace(
+            "preprocess",
+            "ok",
+            int((time.perf_counter() - t0) * 1000),
+            ",".join(result.steps_applied),
+        )
+    )
 
 
 def node_ocr(state: ReviewState) -> None:
@@ -100,13 +111,22 @@ def node_ocr(state: ReviewState) -> None:
     t0 = time.perf_counter()
     try:
         from app.multimodal import ocr
+
         img = getattr(state.preprocessed, "image", None) or state.image_path
         state.ocr_result = ocr.recognize(img, source_path=state.image_path)
     except Exception as e:
-        state.node_traces.append(NodeTrace("ocr", "error", int((time.perf_counter() - t0) * 1000), str(e)))
+        state.node_traces.append(
+            NodeTrace("ocr", "error", int((time.perf_counter() - t0) * 1000), str(e))
+        )
         return
-    state.node_traces.append(NodeTrace("ocr", "ok", int((time.perf_counter() - t0) * 1000),
-                                         f"{len(state.ocr_result.lines)} lines"))
+    state.node_traces.append(
+        NodeTrace(
+            "ocr",
+            "ok",
+            int((time.perf_counter() - t0) * 1000),
+            f"{len(state.ocr_result.lines)} lines",
+        )
+    )
 
 
 def node_extract(state: ReviewState) -> None:
@@ -114,12 +134,21 @@ def node_extract(state: ReviewState) -> None:
     t0 = time.perf_counter()
     try:
         from app.multimodal.extract import extract
+
         state.elements = extract(state.ocr_result)
     except Exception as e:
-        state.node_traces.append(NodeTrace("extract", "error", int((time.perf_counter() - t0) * 1000), str(e)))
+        state.node_traces.append(
+            NodeTrace("extract", "error", int((time.perf_counter() - t0) * 1000), str(e))
+        )
         return
-    state.node_traces.append(NodeTrace("extract", "ok", int((time.perf_counter() - t0) * 1000),
-                                         f"drawing_no={getattr(state.elements.title_block, 'drawing_no', None)}, dims={len(state.elements.dimensions)}"))
+    state.node_traces.append(
+        NodeTrace(
+            "extract",
+            "ok",
+            int((time.perf_counter() - t0) * 1000),
+            f"drawing_no={getattr(state.elements.title_block, 'drawing_no', None)}, dims={len(state.elements.dimensions)}",
+        )
+    )
 
 
 def node_rule_match(state: ReviewState) -> None:
@@ -127,13 +156,22 @@ def node_rule_match(state: ReviewState) -> None:
     t0 = time.perf_counter()
     try:
         from app.rules.engine import evaluate
+
         state.rule_results = evaluate(state.elements)
     except Exception as e:
-        state.node_traces.append(NodeTrace("rule_match", "error", int((time.perf_counter() - t0) * 1000), str(e)))
+        state.node_traces.append(
+            NodeTrace("rule_match", "error", int((time.perf_counter() - t0) * 1000), str(e))
+        )
         return
     fails = [r for r in state.rule_results if r.status == "fail"]
-    state.node_traces.append(NodeTrace("rule_match", "ok", int((time.perf_counter() - t0) * 1000),
-                                         f"{len(state.rule_results)} rules, {len(fails)} fails"))
+    state.node_traces.append(
+        NodeTrace(
+            "rule_match",
+            "ok",
+            int((time.perf_counter() - t0) * 1000),
+            f"{len(state.rule_results)} rules, {len(fails)} fails",
+        )
+    )
 
 
 def node_vision_reason(state: ReviewState) -> None:
@@ -151,17 +189,21 @@ def node_vision_reason(state: ReviewState) -> None:
 
     for rr in state.rule_results:
         if rr.status == "fail":
-            phenomena.append({
-                "phenomenon": rr.message,
-                "location": rr.evidence,
-                "candidate_clauses": [f"{rr.standard} {rr.clause}"],
-            })
+            phenomena.append(
+                {
+                    "phenomenon": rr.message,
+                    "location": rr.evidence,
+                    "candidate_clauses": [f"{rr.standard} {rr.clause}"],
+                }
+            )
         elif rr.status == "not_applicable":
-            phenomena.append({
-                "phenomenon": f"无法判定：{rr.message}",
-                "location": rr.evidence,
-                "candidate_clauses": [],
-            })
+            phenomena.append(
+                {
+                    "phenomenon": f"无法判定：{rr.message}",
+                    "location": rr.evidence,
+                    "candidate_clauses": [],
+                }
+            )
 
     state.phenomena = phenomena
 
@@ -170,13 +212,19 @@ def node_vision_reason(state: ReviewState) -> None:
     has_na = any(r.status == "not_applicable" for r in state.rule_results)
     state.need_human = has_fail or has_na
 
-    state.node_traces.append(NodeTrace(
-        "vision_reason", "ok", int((time.perf_counter() - t0) * 1000),
-        f"{len(phenomena)} phenomena, need_human={state.need_human}",
-    ))
+    state.node_traces.append(
+        NodeTrace(
+            "vision_reason",
+            "ok",
+            int((time.perf_counter() - t0) * 1000),
+            f"{len(phenomena)} phenomena, need_human={state.need_human}",
+        )
+    )
 
 
-def node_human_review(state: ReviewState, *, interrupt_fn: Callable[[str, ReviewState], str] = interrupt) -> None:
+def node_human_review(
+    state: ReviewState, *, interrupt_fn: Callable[[str, ReviewState], str] = interrupt
+) -> None:
     """人工复核节点。need_human=False 时自动通过。
 
     接受 interrupt_fn 注入，方便测试 mock 不阻塞。
@@ -184,8 +232,14 @@ def node_human_review(state: ReviewState, *, interrupt_fn: Callable[[str, Review
     t0 = time.perf_counter()
     if not state.need_human:
         state.human_decision = "auto_pass"
-        state.node_traces.append(NodeTrace("human_review", "ok", int((time.perf_counter() - t0) * 1000),
-                                            "auto_pass（无 fail 规则）"))
+        state.node_traces.append(
+            NodeTrace(
+                "human_review",
+                "ok",
+                int((time.perf_counter() - t0) * 1000),
+                "auto_pass（无 fail 规则）",
+            )
+        )
         return
 
     # 需要人工 → interrupt 暂停
@@ -198,8 +252,11 @@ def node_human_review(state: ReviewState, *, interrupt_fn: Callable[[str, Review
         decision = f"error:{e}"
 
     state.human_decision = decision
-    state.node_traces.append(NodeTrace("human_review", "ok", int((time.perf_counter() - t0) * 1000),
-                                        f"decision={decision}"))
+    state.node_traces.append(
+        NodeTrace(
+            "human_review", "ok", int((time.perf_counter() - t0) * 1000), f"decision={decision}"
+        )
+    )
 
 
 # =============================================================
@@ -215,7 +272,9 @@ def run_pipeline(
     interrupt_fn: Callable[[str, ReviewState], str] | None = None,
 ) -> ReviewState:
     """完整编排。支持 resume（从中断点恢复）。"""
-    state = resume_state or ReviewState(trace_id=trace_id or uuid.uuid4().hex[:12], image_path=image_path)
+    state = resume_state or ReviewState(
+        trace_id=trace_id or uuid.uuid4().hex[:12], image_path=image_path
+    )
 
     steps: list[Callable[[ReviewState], None]] = [
         node_preprocess,

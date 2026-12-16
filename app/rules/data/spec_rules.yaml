@@ -1,0 +1,80 @@
+# =============================================================
+# 审图规则数据 — 全部来源公开国标条文
+# =============================================================
+# 允许来源：GB/T 4458.4-2003、GB/T 16675.2-2012、GB/T 4458.6-2003
+# 禁止出现：任何企业私有标准号、真实项目、真实产品名
+# =============================================================
+
+rules:
+
+  # ---- 类型一：正向必须存在 ----
+  # 关键字段缺失 → fail
+
+  - rule_id: TB-001
+    standard: GB/T 4458.4-2003
+    clause: 5.1
+    type: must_exist
+    target_field: title_block.drawing_no
+    expected: non_empty
+    severity: error
+    description: 标题栏必须有图号，便于图纸管理与追溯。
+
+  - rule_id: TB-002
+    standard: GB/T 4458.4-2003
+    clause: 5.1
+    type: must_exist
+    target_field: title_block.scale
+    expected: non_empty
+    severity: warning
+    description: 标题栏应标注明比例，方便缩放换算。
+
+  - rule_id: TB-003
+    standard: GB/T 4458.4-2003
+    clause: 5.1
+    type: must_exist
+    target_field: title_block.date
+    expected: non_empty
+    severity: warning
+    description: 标题栏应注明日期，便于版本追溯。
+
+  # ---- 类型二：正向必须格式 ----
+
+  - rule_id: TB-004
+    standard: GB/T 4458.4-2003
+    clause: 5.1
+    type: must_match
+    target_field: title_block.scale
+    expected_pattern: '^\d+[:：]\d+$'
+    severity: warning
+    description: 比例应为 "整数:整数" 格式，如 "1:2"、"5:1"。
+
+  - rule_id: TB-005
+    standard: GB/T 4458.4-2003
+    clause: 5.1
+    type: must_match
+    target_field: title_block.date
+    expected_pattern: '^\d{4}-\d{1,2}-\d{1,2}$'
+    severity: warning
+    description: 日期应为 YYYY-MM-DD 格式。
+
+  # ---- 类型三：反向禁止（负向目前暂无，未来补） ----
+
+  # ---- 类型四：量化阈值 ----
+
+  - rule_id: DIM-001
+    standard: GB/T 4458.4-2003
+    clause: 3.2.1
+    type: must_exist
+    target_field: dimensions
+    expected: min_length_1
+    severity: warning
+    description: 工程图通常应至少包含一条尺寸标注（线性或直径），完全无标注时请人工复核。
+
+  - rule_id: PL-001
+    standard: GB/T 4458.4-2003
+    clause: 6.2
+    type: must_exist
+    target_field: parts_list
+    expected: min_length_1
+    severity: info
+    description: 装配类图纸应附有明细表；零件图可能无，按图纸类型判适用性。

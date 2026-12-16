@@ -9,6 +9,6 @@
 依赖策略：OpenCV / PaddleOCR / Pydantic 全部可选，缺依赖时优雅降级。
 """
 
-from . import models, preprocess, ocr
+from . import models, ocr, preprocess
 
 __all__ = ["models", "preprocess", "ocr"]

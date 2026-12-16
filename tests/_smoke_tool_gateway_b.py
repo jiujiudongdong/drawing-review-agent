@@ -1,11 +1,11 @@
 """第 4 段 冒烟：guard + demo_tools + api schema。"""
 import sys
+
 sys.path.insert(0, ".")
 
 from agentkit.tool_gateway import REGISTRY, execute_tool
-from agentkit.tool_gateway.tools import demo_tools
-from agentkit.tool_gateway.guard import run_guards, reset_rate_limit, reset_circuits
 from agentkit.tool_gateway.api import to_openai_tools
+from agentkit.tool_gateway.guard import reset_circuits, reset_rate_limit, run_guards
 
 # 重置状态
 reset_rate_limit()

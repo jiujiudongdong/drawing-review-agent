@@ -9,11 +9,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass, field
-from typing import Optional
 
-from .ocr import OCRResult
 from .models import OCRResult as _OCRResult  # noqa: F401  类型对齐备用
-
+from .ocr import OCRResult
 
 # =============================================================
 # 输出数据类（标准库 dataclass，保持与 models.py 一致）
@@ -32,35 +30,35 @@ if _HAS_PYDANTIC:
 
     class TitleBlock(BaseModel):
         """标题栏：图名 / 图号 / 比例 / 版本 / 日期 / 视图。"""
-        drawing_name: Optional[str] = None
-        drawing_no: Optional[str] = None
-        scale: Optional[str] = None
-        version: Optional[str] = None
-        date: Optional[str] = None
-        view_code: Optional[str] = None
+        drawing_name: str | None = None
+        drawing_no: str | None = None
+        scale: str | None = None
+        version: str | None = None
+        date: str | None = None
+        view_code: str | None = None
 
     class Dimension(BaseModel):
         """单条尺寸标注。"""
-        value: Optional[str] = None     # 如 "30"
-        unit: Optional[str] = None     # 如 "mm"
-        hole_diameter: Optional[str] = None  # 如 "φ10" 中的 "10"
+        value: str | None = None     # 如 "30"
+        unit: str | None = None     # 如 "mm"
+        hole_diameter: str | None = None  # 如 "φ10" 中的 "10"
 
     class PartNumber(BaseModel):
         """元件编号（圆圈里的数字）。"""
-        number: Optional[str] = None    # 如 "3"
-        label: Optional[str] = None     # 关联的零件名（从明细表交叉引用）
+        number: str | None = None    # 如 "3"
+        label: str | None = None     # 关联的零件名（从明细表交叉引用）
 
     class PartListItem(BaseModel):
         """明细表一行。"""
-        seq: Optional[str] = None      # 序号
-        name: Optional[str] = None     # 名称
-        quantity: Optional[str] = None # 数量
-        material: Optional[str] = None # 材料
+        seq: str | None = None      # 序号
+        name: str | None = None     # 名称
+        quantity: str | None = None # 数量
+        material: str | None = None # 材料
 
     class DrawingElements(BaseModel):
         """一张图抽取出的全部结构化要素。"""
         source_path: str = ""
-        title_block: Optional[TitleBlock] = None
+        title_block: TitleBlock | None = None
         dimensions: list[Dimension] = Field(default_factory=list)
         part_numbers: list[PartNumber] = Field(default_factory=list)
         parts_list: list[PartListItem] = Field(default_factory=list)
@@ -71,39 +69,39 @@ else:
 
     @dataclass
     class TitleBlock:
-        drawing_name: Optional[str] = None
-        drawing_no: Optional[str] = None
-        scale: Optional[str] = None
-        version: Optional[str] = None
-        date: Optional[str] = None
-        view_code: Optional[str] = None
+        drawing_name: str | None = None
+        drawing_no: str | None = None
+        scale: str | None = None
+        version: str | None = None
+        date: str | None = None
+        view_code: str | None = None
 
         def model_dump(self) -> dict:
             return asdict(self)
 
     @dataclass
     class Dimension:
-        value: Optional[str] = None
-        unit: Optional[str] = None
-        hole_diameter: Optional[str] = None
+        value: str | None = None
+        unit: str | None = None
+        hole_diameter: str | None = None
 
         def model_dump(self) -> dict:
             return asdict(self)
 
     @dataclass
     class PartNumber:
-        number: Optional[str] = None
-        label: Optional[str] = None
+        number: str | None = None
+        label: str | None = None
 
         def model_dump(self) -> dict:
             return asdict(self)
 
     @dataclass
     class PartListItem:
-        seq: Optional[str] = None
-        name: Optional[str] = None
-        quantity: Optional[str] = None
-        material: Optional[str] = None
+        seq: str | None = None
+        name: str | None = None
+        quantity: str | None = None
+        material: str | None = None
 
         def model_dump(self) -> dict:
             return asdict(self)
@@ -111,7 +109,7 @@ else:
     @dataclass
     class DrawingElements:
         source_path: str = ""
-        title_block: Optional[TitleBlock] = None
+        title_block: TitleBlock | None = None
         dimensions: list[Dimension] = field(default_factory=list)
         part_numbers: list[PartNumber] = field(default_factory=list)
         parts_list: list[PartListItem] = field(default_factory=list)

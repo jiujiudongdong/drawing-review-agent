@@ -11,12 +11,10 @@
 from __future__ import annotations
 
 import json
-import sys
-from typing import Any, Optional
+from typing import Any
 
 from ..models import ToolResult
 from ..registry import register
-
 
 # =============================================================
 # 合成数据集（用 SQLite 内存实现也行，但这里直接硬编码返回 dict 列表，
@@ -65,7 +63,7 @@ _NOTES: list[dict[str, Any]] = []
     target="direct",
     timeout_ms=3000,
 )
-def query_spec_clause(args: dict, trace_id: Optional[str] = None, **kwargs: Any) -> ToolResult:
+def query_spec_clause(args: dict, trace_id: str | None = None, **kwargs: Any) -> ToolResult:
     standard = args.get("standard", "")
     clause = args.get("clause", "")
 
@@ -97,7 +95,7 @@ def query_spec_clause(args: dict, trace_id: Optional[str] = None, **kwargs: Any)
     target="direct",
     timeout_ms=3000,
 )
-def query_part_info(args: dict, trace_id: Optional[str] = None, **kwargs: Any) -> ToolResult:
+def query_part_info(args: dict, trace_id: str | None = None, **kwargs: Any) -> ToolResult:
     part_no = args.get("part_no", "")
     if not part_no:
         return ToolResult.fail(msg="缺少参数 part_no", code="MISSING_PARAM")
@@ -121,7 +119,7 @@ def query_part_info(args: dict, trace_id: Optional[str] = None, **kwargs: Any) -
     permission="admin",
     timeout_ms=5000,
 )
-def save_review_note(args: dict, trace_id: Optional[str] = None, **kwargs: Any) -> ToolResult:
+def save_review_note(args: dict, trace_id: str | None = None, **kwargs: Any) -> ToolResult:
     drawing_no = args.get("drawing_no", "")
     clause = args.get("clause", "")
     note = args.get("note", "")
@@ -158,7 +156,7 @@ _OCR_MOCK_OUT = json.dumps({
     target="direct",
     timeout_ms=15_000,
 )
-def ocr_nameplate(args: dict, trace_id: Optional[str] = None, **kwargs: Any) -> ToolResult:
+def ocr_nameplate(args: dict, trace_id: str | None = None, **kwargs: Any) -> ToolResult:
     image_path = args.get("image_path", "")
     if not image_path:
         return ToolResult.fail(msg="缺少参数 image_path", code="MISSING_PARAM")

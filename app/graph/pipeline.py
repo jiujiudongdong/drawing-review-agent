@@ -14,12 +14,11 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 from agentkit.common.db import _resolve_path  # noqa: F401  备用
-
 
 # =============================================================
 # 1. State
@@ -46,7 +45,7 @@ class ReviewState:
     rule_results: list[Any] = field(default_factory=list)  # list[RuleResult]
     phenomena: list[dict[str, Any]] = field(default_factory=list)  # vision_reason 产出
     need_human: bool = False
-    human_decision: Optional[str] = None   # "pass" / "manual_fix" / "re_run" / None
+    human_decision: str | None = None   # "pass" / "manual_fix" / "re_run" / None
     retry_count: int = 0
     node_traces: list[NodeTrace] = field(default_factory=list)
 
@@ -211,9 +210,9 @@ def node_human_review(state: ReviewState, *, interrupt_fn: Callable[[str, Review
 def run_pipeline(
     image_path: str,
     *,
-    trace_id: Optional[str] = None,
-    resume_state: Optional[ReviewState] = None,
-    interrupt_fn: Optional[Callable[[str, ReviewState], str]] = None,
+    trace_id: str | None = None,
+    resume_state: ReviewState | None = None,
+    interrupt_fn: Callable[[str, ReviewState], str] | None = None,
 ) -> ReviewState:
     """完整编排。支持 resume（从中断点恢复）。"""
     state = resume_state or ReviewState(trace_id=trace_id or uuid.uuid4().hex[:12], image_path=image_path)

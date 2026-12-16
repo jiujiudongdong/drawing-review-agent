@@ -2,13 +2,11 @@
 多模态 A 冒烟：import + pipeline 缺依赖降级 + OCR mock。
 """
 import sys
-import time
-from pathlib import Path
 
 sys.path.insert(0, ".")
 
-from app.multimodal.models import TextLine, OCRResult, PreprocessResult
-from app.multimodal import preprocess, ocr
+from app.multimodal import ocr, preprocess
+from app.multimodal.models import OCRResult, PreprocessResult, TextLine
 
 _P = 0
 _F = 0
@@ -51,7 +49,8 @@ _t("至少 3 条 mock lines", len(r.lines) >= 3)
 
 print("\n=== 5. 低置信度置空 + needs_manual ===")
 # 直接调用 _filter_low_confidence 测试过滤逻辑
-from app.multimodal.ocr import _filter_low_confidence, LOW_CONF_THRESHOLD
+from app.multimodal.ocr import LOW_CONF_THRESHOLD, _filter_low_confidence
+
 lines = [
     TextLine(text="good", bbox=[[0, 0]] * 4, confidence=0.90),
     TextLine(text="bad", bbox=[[0, 0]] * 4, confidence=0.30),

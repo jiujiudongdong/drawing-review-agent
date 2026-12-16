@@ -11,11 +11,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
-from .guard import run_guards, record_result_for_circuit
+from .guard import record_result_for_circuit, run_guards
 from .models import ToolResult
-from .registry import REGISTRY, ToolSpec, list_tools
+from .registry import REGISTRY, list_tools
 
 # FastAPI 可选
 try:
@@ -66,7 +66,7 @@ def to_openai_tools() -> list[dict[str, Any]]:
     return out
 
 
-def tool_schema_for_openai(tool_name: str) -> Optional[dict[str, Any]]:
+def tool_schema_for_openai(tool_name: str) -> dict[str, Any] | None:
     """单个工具的 OpenAI function schema。"""
     tools = to_openai_tools()
     for t in tools:
@@ -85,7 +85,7 @@ if _HAS_FASTAPI:
         args: dict[str, Any] = {}
         tenant: str = "default"
         role: str = "default"
-        trace_id: Optional[str] = None
+        trace_id: str | None = None
 
     app = FastAPI(title="drawing-review-agent / tool-gateway")
 

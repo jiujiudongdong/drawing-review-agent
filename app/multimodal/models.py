@@ -14,8 +14,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from typing import Any, Optional
-
+from typing import Any
 
 # =============================================================
 # 检测 pydantic 是否可用

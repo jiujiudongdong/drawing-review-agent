@@ -8,7 +8,6 @@ from __future__ import annotations
 import os
 import sys
 import time
-import traceback
 from pathlib import Path
 
 # 把项目根加到 path
@@ -22,10 +21,20 @@ if Path(_TEST_DB).exists():
 os.environ["SQLITE_PATH"] = _TEST_DB
 
 # 导入被测模块
-from agentkit.tool_gateway import REGISTRY, ToolResult, register, execute_tool  # noqa: E402
-from agentkit.tool_gateway.audit import init_db, record_call, query_by_trace, sanitize_args, mask  # noqa: E402
+from agentkit.tool_gateway import REGISTRY, ToolResult, execute_tool, register  # noqa: E402
+from agentkit.tool_gateway.audit import (  # noqa: E402
+    init_db,
+    mask,
+    query_by_trace,
+    record_call,
+    sanitize_args,
+)
 from agentkit.tool_gateway.executors import (  # noqa: E402
-    HttpExecutor, ScriptExecutor, SqlExecutor, list_sql_templates, register_sql_template,
+    HttpExecutor,
+    ScriptExecutor,
+    SqlExecutor,
+    list_sql_templates,
+    register_sql_template,
 )
 
 init_db()
@@ -119,11 +128,12 @@ _check("缺参数被拒", r.ok is False and r.code == "SQL_MISSING_PARAM")
 # HTTP executor（缺 httpx 降级）
 # =======================================================
 
-_section("4. HTTP 执行器（httpx 未装时降级）")
+_section("4. HTTP 执行器（不可达地址必须返回 ToolResult.fail）")
 he = HttpExecutor()
-r = he.call("http://localhost:1/nope")
-_check("httpx 未装时返回 ToolResult.fail", r.ok is False)
-_check("错误码为 HTTP_NOT_INSTALLED", r.code == "HTTP_NOT_INSTALLED")
+r = he.call("http://localhost:1/nope", timeout_ms=3000, retries=0)
+_check("不可达地址返回 ToolResult.fail", r.ok is False)
+_check("错误码属于预期集合", r.code in ("HTTP_NOT_INSTALLED", "HTTP_ERROR", "HTTP_TIMEOUT"),
+       detail=f"got {r.code}")
 
 # =======================================================
 # Script executor（白名单 + 超时）

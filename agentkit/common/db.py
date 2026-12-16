@@ -4,7 +4,7 @@
 生产环境替换为 Postgres + asyncpg 时，保持 get_db() 返回连接 / Session 的接口不变。
 
 ———————————————————————————————————————————————
-来源：dispatch-agent/agentkit/common/db.py（原名 platform）
+来源：共享平台层 agentkit/common/db.py（原名 platform）
 复用方式：直接复制（见项目根 README.md）
 ———————————————————————————————————————————————
 """
@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator, Optional
 
 
 def _resolve_path(path: str) -> str:
@@ -30,7 +30,7 @@ def _resolve_path(path: str) -> str:
 
 
 @contextmanager
-def get_db(path: Optional[str] = None) -> Iterator[sqlite3.Connection]:
+def get_db(path: str | None = None) -> Iterator[sqlite3.Connection]:
     """获取一个 SQLite 连接（上下文管理器，自动 commit / close）。
 
     Args:

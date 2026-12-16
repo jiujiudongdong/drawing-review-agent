@@ -9,28 +9,31 @@
 from __future__ import annotations
 
 import sys
-import time
 from pathlib import Path
 
-# 确保 agentkit 可导入（骨架用 editable 或 sys.path 兜底）
-_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+# 确保 agentkit 可导入（优先 editable 安装，其次 sys.path 兜底指向项目根）
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
-from agentkit.common.db import _resolve_path  # noqa: E402
+# =============================================================
+# Fixture：独立 SQLite 文件，避免与真实数据互相污染
+# =============================================================
+import os  # noqa: E402
+
 from agentkit.tool_gateway import (  # noqa: E402
     REGISTRY,
     ToolResult,
+    execute_tool,
     list_tools,
     register,
-    execute_tool,
 )
 from agentkit.tool_gateway.audit import (  # noqa: E402
     init_db,
+    mask,
     query_by_trace,
     record_call,
     sanitize_args,
-    mask,
 )
 from agentkit.tool_gateway.executors import (  # noqa: E402
     HttpExecutor,
@@ -40,18 +43,10 @@ from agentkit.tool_gateway.executors import (  # noqa: E402
     register_sql_template,
 )
 
-
-# =============================================================
-# Fixture：独立 SQLite 文件，避免与真实数据互相污染
-# =============================================================
-
-import os  # noqa: E402
-
 _AUDIT_TEST_DB = str(Path(__file__).parent.parent / "data" / "audit_test.db")
 os.environ["SQLITE_PATH"] = _AUDIT_TEST_DB
 
 # 每次测试前重建审计表
-import sqlite3  # noqa: E402
 
 def _reset_audit_db() -> None:
     Path(_AUDIT_TEST_DB).parent.mkdir(parents=True, exist_ok=True)
@@ -133,13 +128,15 @@ class TestRegistry:
         try:
             @register(name="dup_tool", description="test2")
             def bar(args, trace_id=None, **kwargs): ...
-            assert False, "应抛 ValueError"
+            raise AssertionError("重复注册应抛 ValueError")
         except ValueError as e:
             assert "已被注册" in str(e)
 
     def test_list_tools(self):
+        """列出工具：包含模块加载时自动注册的 4 个演示工具（与执行顺序无关）。"""
         names = [t.name for t in list_tools()]
-        assert "demo_greet" in names  # 上面 test_register_decorator 注册的
+        for demo in ("query_spec_clause", "query_part_info", "save_review_note", "ocr_nameplate"):
+            assert demo in names, f"{demo} 未在 list_tools 中"
 
 
 # =============================================================
@@ -197,17 +194,17 @@ class TestSqlExecutor:
 
 
 # =============================================================
-# Test 4：HTTP 执行器 —— 未装 httpx 降级
+# Test 4：HTTP 执行器 —— httpx 存在时真实请求失败路径；缺失时优雅降级
 # =============================================================
 
 
 class TestHttpExecutor:
-    def test_missing_httpx_degrades(self):
+    def test_failure_paths_are_toolresult(self):
+        """无论 httpx 是否安装，对不可达地址都必须返回 ToolResult.fail 而不抛异常。"""
         exe = HttpExecutor()
-        # 即使没 httpx 也返回 ToolResult.fail，不 import 失败
-        r = exe.call("http://localhost:1/nope")
+        r = exe.call("http://localhost:1/nope", timeout_ms=2000, retries=0)
         assert r.ok is False
-        assert "httpx" in r.msg or "不可用" in r.msg
+        assert r.code in ("HTTP_NOT_INSTALLED", "HTTP_ERROR", "HTTP_TIMEOUT", "HTTP_CONNECT_ERROR")
 
 
 # =============================================================
@@ -246,8 +243,11 @@ class TestAudit:
         _reset_audit_db()
 
     def test_mask(self):
-        assert mask("13800138000") == "138001380**"
-        assert mask("abc") == "ab*"
+        # 实现语义：除尾部 keep_tail=2 位外全部掩码，不泄露前缀
+        assert mask("13800138000") == "*********00"
+        assert mask("abc") == "*bc"
+        # 原文不得出现在掩码结果中
+        assert "1380013" not in mask("13800138000")
 
     def test_sanitize_args(self):
         args = {
@@ -257,10 +257,12 @@ class TestAudit:
             "nested": {"password": "hunter2", "ok": 42},
         }
         out = sanitize_args(args)
-        assert out["phone"].endswith("**")
+        assert out["phone"].endswith("00")
+        assert "13800138000" not in out["phone"]  # 完整号码必须消失
         assert out["idcard"].endswith("34")
         assert out["tool"] == "spec_clause"  # 没命中关键词
         assert out["nested"]["password"].endswith("2")
+        assert "hunter2" not in out["nested"]["password"]
         assert out["nested"]["ok"] == 42
 
     def test_record_and_query_trace(self):

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Optional
 
 from .models import PreprocessResult
 
@@ -55,7 +54,7 @@ def _imwrite(path: str, img) -> None:
 # =============================================================
 
 
-def deskew(img, *, max_angle_deg: float = 15.0) -> tuple[Optional[object], Optional[float]]:
+def deskew(img, *, max_angle_deg: float = 15.0) -> tuple[object | None, float | None]:
     """矫正图像倾斜。
 
     Args:
@@ -127,12 +126,12 @@ def enhance(img) -> object:
         return img
 
     lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
-    l, a, b = cv2.split(lab)
+    l_ch, a_ch, b_ch = cv2.split(lab)
 
     # CLAHE
     clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-    l_enhanced = clahe.apply(l)
-    lab = cv2.merge([l_enhanced, a, b])
+    l_enhanced = clahe.apply(l_ch)
+    lab = cv2.merge([l_enhanced, a_ch, b_ch])
     out = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
 
     # 高斯噪去噪
@@ -230,7 +229,7 @@ def resize_for_model(img, *, max_side: int = 1280) -> object:
 # =============================================================
 
 
-def run_pipeline(path: str, *, out_dir: Optional[str] = None) -> PreprocessResult:
+def run_pipeline(path: str, *, out_dir: str | None = None) -> PreprocessResult:
     """一条完整预处理管线。缺 OpenCV 时直接返回原始图像占位。"""
     steps: list[str] = []
 

@@ -2,7 +2,7 @@
 agentkit.data_platform — 数据中台。
 
 **诚实来源说明**：dispatch-agent 仓库的 data_platform/ 仅含空 __init__.py（未提交实现），
-这里自建最小可用骨架，复用 dispatch-agent 的 agentkit.common.db.get_db 作持久化底座。
+这里自建最小可用骨架，复用共享平台层的 agentkit.common.db.get_db 作持久化底座。
 
 职责：
 1. ingest() — 接收 DrawingElements + OCRResult，写入 SQLite
@@ -14,10 +14,10 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Optional
+from typing import Any
 
 # =============================================================
-# 1. Schema 定义（与 dispatch-agent 约定格式对齐）
+# 1. Schema 定义（与共享平台层约定格式对齐）
 # =============================================================
 
 SCHEMA_NAME = "drawing_review_v1"
@@ -77,7 +77,7 @@ def init_schema() -> None:
 # =============================================================
 
 
-def parse(elements: Any, ocr_result: Optional[Any] = None) -> dict[str, Any]:
+def parse(elements: Any, ocr_result: Any | None = None) -> dict[str, Any]:
     """把 app.multimodal.extract.DrawingElements 解析成平台统一结构。"""
     tb = elements.title_block
     out = {
@@ -150,7 +150,7 @@ def query_by_trace(trace_id: str) -> list[dict[str, Any]]:
         cols = [d[0] for d in cur.description] if cur.description else []
     out = []
     for r in rows:
-        row = dict(zip(cols, r))
+        row = dict(zip(cols, r, strict=False))
         row["title_block_json"] = json.loads(row["title_block_json"])
         row["dimensions_json"] = json.loads(row["dimensions_json"])
         row["parts_list_json"] = json.loads(row["parts_list_json"])

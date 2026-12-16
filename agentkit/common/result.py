@@ -2,7 +2,7 @@
 运行结果数据类。
 
 ———————————————————————————————————————————————
-来源：dispatch-agent/agentkit/common/result.py（原名 platform）
+来源：共享平台层 agentkit/common/result.py（原名 platform）
 复用方式：直接复制（见项目根 README.md）
 ———————————————————————————————————————————————
 """
@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 
 @dataclass
@@ -19,7 +19,7 @@ class RetrievalResult:
 
     content: str
     score: float
-    doc_id: Optional[str] = None
+    doc_id: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -27,10 +27,10 @@ class RetrievalResult:
 class RunResult:
     """一次完整的审图调用结果。"""
 
-    answer: Optional[str] = None
+    answer: str | None = None
     docs: list[RetrievalResult] = field(default_factory=list)
-    prompt_id: Optional[str] = None
-    trace_id: Optional[str] = None
+    prompt_id: str | None = None
+    trace_id: str | None = None
     elapsed_ms: int = 0
     token_usage: dict[str, int] = field(default_factory=dict)
 

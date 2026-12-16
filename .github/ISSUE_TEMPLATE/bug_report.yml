@@ -1,0 +1,35 @@
+name: Bug 报告
+description: 提交缺陷报告
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请提供最小可复现信息；**不要**粘贴任何真实图纸、密钥或业务敏感数据。
+  - type: input
+    id: env
+    attributes:
+      label: 运行环境
+      placeholder: "Python 3.12 / Windows 11 / pytest 9.2"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      placeholder: "1. 执行 ... 2. 调用 ... 3. 观察到 ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为（含报错信息，脱敏后）
+    validations:
+      required: true

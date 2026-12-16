@@ -8,11 +8,11 @@ FastAPI 可选（沙箱环境没装也能 import，只是 app=None）。
 from __future__ import annotations
 
 import uuid
-from typing import Any, Optional
+from typing import Any
 
 # 可选依赖
 try:
-    from fastapi import FastAPI, HTTPException, UploadFile, File  # type: ignore
+    from fastapi import FastAPI, File, HTTPException, UploadFile  # type: ignore
     from pydantic import BaseModel  # type: ignore
     _HAS_FASTAPI = True
 except ImportError:
@@ -59,8 +59,8 @@ if _HAS_FASTAPI:
     # ------- 1. POST /review -------
     @app.post("/review")
     async def review(
-        file: UploadFile = File(...),
-        resume_trace_id: Optional[str] = None,
+        file: UploadFile = File(...),  # noqa: B008  # FastAPI 依赖注入标准写法
+        resume_trace_id: str | None = None,
     ) -> dict[str, Any]:
         """上传图纸，返回审图结果 + trace_id。
 
@@ -72,31 +72,35 @@ if _HAS_FASTAPI:
         trace_id = resume_trace_id or uuid.uuid4().hex[:12]
 
         try:
-            # 保存到临时路径（demo 规模不大）
-            tmp_path = f"data/tmp_{trace_id}.svg"
+            # 保存到临时目录（gitignore 已忽略 data/tmp_*）
+            from pathlib import Path
+
+            tmp_dir = Path("data") / "uploads"
+            tmp_dir.mkdir(parents=True, exist_ok=True)
+            tmp_path = tmp_dir / f"tmp_{trace_id}.svg"
             content = await file.read()
-            with open(tmp_path, "wb") as f:
-                f.write(content)
+            tmp_path.write_bytes(content)
 
             from app.graph.pipeline import run_pipeline
             state = run_pipeline(
-                image_path=tmp_path,
+                image_path=str(tmp_path),
                 trace_id=trace_id,
                 interrupt_fn=lambda q, s: "auto_pass",
             )
 
             # 入库（data_platform）
-            from agentkit.data_platform.core import init_schema, parse, ingest
+            from agentkit.data_platform.core import ingest, init_schema, parse
             init_schema()
             parsed = parse(state.elements, state.ocr_result)
             record_id = ingest(parsed, trace_id=trace_id)
 
             # 审计（tool_gateway）
-            from agentkit.tool_gateway.audit import init_db as audit_init, record_call
+            from agentkit.tool_gateway.audit import init_db as audit_init
+            from agentkit.tool_gateway.audit import record_call
             audit_init()
             record_call(
                 tool="review",
-                args={"image_path": tmp_path},
+                args={"image_path": str(tmp_path)},
                 ok=True,
                 msg=f"审核完成: {len(state.rule_results)} 规则, {len(state.phenomena)} 现象",
                 trace_id=trace_id,
@@ -129,12 +133,12 @@ if _HAS_FASTAPI:
             return _err(msg=f"审图失败：{e}", code="REVIEW_ERROR", trace_id=trace_id)
 
     # ------- 2. POST /tools/{name} -------
-    from agentkit.tool_gateway.api import app as _tool_app  # type: ignore
-    # 直接转发 —— 复用 tool_gateway/api.py 已有的 /tools/{name} 端点逻辑
+    # 转发到工具网关（复用 tool_gateway 的 REGISTRY / guard / executor）
     @app.post("/tools/{name}")
-    async def call_tool(name: str, args: dict = {}) -> dict[str, Any]:
+    async def call_tool(name: str, args: dict | None = None) -> dict[str, Any]:
+        args = args or {}
         try:
-            from agentkit.tool_gateway import REGISTRY, run_guards, execute_tool
+            from agentkit.tool_gateway import REGISTRY, execute_tool, run_guards
             spec = REGISTRY.get(name)
             if spec is None or not spec.enabled:
                 raise HTTPException(status_code=404, detail=f"工具 '{name}' 未注册或未启用")
@@ -173,23 +177,60 @@ if _HAS_FASTAPI:
 
     # ------- 4. POST /eval/run -------
     @app.post("/eval/run")
-    async def eval_run(body: dict[str, Any] = {}) -> dict[str, Any]:
-        """跑评测，返回四项审图指标（当前为骨架，需 dataset_ground_truth）。"""
+    async def eval_run(body: dict[str, Any] | None = None) -> dict[str, Any]:
+        body = body or {}
+        """跑评测。
+
+        当前实现为「无人工标注」模式：
+        - 对 data/synthetic/ 下的合成图纸实际跑一遍审图管线，统计系统侧提取率（真实测量）；
+        - 需要人工 ground truth 的四项指标（EDR/RHP/FPR/FNR）返回 null，不虚构数值。
+        """
         try:
-            dataset = body.get("dataset_name", "synthetic_smoke")
-            # 骨架：默认返回 0 值占位，等真实 ground truth 后填
-            metrics = {
-                "EDR": {"drawing_no": 0.0, "dimensions": 0.0, "parts_list": 0.0},
-                "RHP": 0.0,
-                "FPR": 0.0,
-                "FNR": 0.0,
+            import uuid as _uuid
+            from pathlib import Path
+
+            from app.graph.pipeline import run_pipeline
+
+            limit = int(body.get("limit", 10))
+            synthetic_dir = Path("data") / "synthetic"
+            files = sorted(synthetic_dir.glob("*.svg"))[:limit]
+
+            stats = {
+                "total": len(files),
+                "with_drawing_no": 0,
+                "with_dimensions": 0,
+                "with_parts_list": 0,
+                "rule_fail_total": 0,
+                "rule_pass_total": 0,
+                "rule_na_total": 0,
             }
+            for f in files:
+                state = run_pipeline(
+                    image_path=str(f),
+                    interrupt_fn=lambda q, s: "auto_pass",
+                )
+                tb = state.elements.title_block if state.elements else None
+                if tb and tb.drawing_no:
+                    stats["with_drawing_no"] += 1
+                if state.elements and len(state.elements.dimensions) >= 1:
+                    stats["with_dimensions"] += 1
+                if state.elements and len(state.elements.parts_list) >= 1:
+                    stats["with_parts_list"] += 1
+                for r in state.rule_results:
+                    stats[f"rule_{r.status}_total"] += 1
+
             return _ok(
                 data={
-                    "run_id": uuid.uuid4().hex[:12],
-                    "dataset": dataset,
-                    "metrics": metrics,
-                    "note": "骨架实现：四项指标基于 ground truth 人工标注计算；demo 数据集未提供标注，暂返回 0。",
+                    "run_id": _uuid.uuid4().hex[:12],
+                    "dataset": "data/synthetic (synthetic drawings, no human ground truth)",
+                    "system_extraction_stats": stats,
+                    "metrics_requiring_ground_truth": {
+                        "EDR": None,
+                        "RHP": None,
+                        "FPR": None,
+                        "FNR": None,
+                        "note": "四项审图指标需要人工标注 ground truth，当前未提供标注集，故返回 null（定义见 docs/metrics.md）",
+                    },
                 },
             )
         except Exception as e:
@@ -205,4 +246,15 @@ else:
         )
 
 
-__all__ = ["app", "_ok", "_err"]
+def main() -> None:
+    """命令行入口（drawing-review-api）：启动 Uvicorn 服务。"""
+    if app is None:
+        raise ImportError(
+            "FastAPI 未安装，无法启动 API 服务。请先执行 pip install -e '.[dev]' 或安装 fastapi。"
+        )
+    import uvicorn
+
+    uvicorn.run("api.main:app", host="0.0.0.0", port=8000)
+
+
+__all__ = ["app", "main", "_ok", "_err"]

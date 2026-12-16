@@ -8,7 +8,7 @@ OCR 识别。
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 from .models import OCRResult, TextLine
 
@@ -28,7 +28,7 @@ except ImportError:
 _ocr_instance: Any = None
 
 
-def _get_ocr() -> Optional[Any]:
+def _get_ocr() -> Any | None:
     global _ocr_instance
     if _HAS_PADDLE and _ocr_instance is None:
         try:

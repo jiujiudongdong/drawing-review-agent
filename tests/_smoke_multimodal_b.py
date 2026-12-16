@@ -1,13 +1,12 @@
 """多模态 B 冒烟：extract → loader → engine 全链路。"""
 import sys
+
 sys.path.insert(0, ".")
 
 from app.multimodal import extract as ext_mod
 from app.multimodal.extract import DrawingElements, extract
-from app.rules import loader, engine
-from app.rules.loader import Rule, load_rules
-from app.rules.engine import evaluate, summarize_status, RuleResult
-from app.multimodal.ocr import OCRResult, TextLine
+from app.rules.engine import evaluate, summarize_status
+from app.rules.loader import load_rules
 
 _P = 0; _F = 0; _FS = []
 
@@ -85,6 +84,7 @@ _t("DIM-001 fail（空 dimensions）", r_d001.status == "fail",
 
 print("\n=== 6. extract + engine 端到端（真实 mock OCR）===")
 from app.multimodal.ocr import recognize
+
 ocr_r = recognize(None, source_path="test.svg")
 elems = extract(ocr_r)
 _t("extract 无异常", elems is not None)

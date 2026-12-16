@@ -13,10 +13,9 @@ from __future__ import annotations
 
 import os
 import subprocess
-import sys
 import time
 from enum import Enum
-from typing import Any, Callable, Optional
+from typing import Any
 
 from .models import ToolResult
 
@@ -68,7 +67,7 @@ class HttpExecutor:
         url: str,
         *,
         method: str = "GET",
-        headers: Optional[dict[str, str]] = None,
+        headers: dict[str, str] | None = None,
         json_body: Any = None,
         timeout_ms: int = 10_000,
         retries: int = 0,
@@ -82,7 +81,6 @@ class HttpExecutor:
                 elapsed_ms=int((time.perf_counter() - start) * 1000),
             )
 
-        last_err: Optional[Exception] = None
         attempts = retries + 1
         for attempt in range(1, attempts + 1):
             try:
@@ -97,12 +95,10 @@ class HttpExecutor:
                         msg=f"HTTP {resp.status_code}",
                         elapsed_ms=int((time.perf_counter() - start) * 1000),
                     )
-            except self._httpx.TimeoutException as e:
-                last_err = e
+            except self._httpx.TimeoutException:
                 code = "HTTP_TIMEOUT"
                 msg = f"请求超时（>{timeout_ms}ms）"
             except Exception as e:
-                last_err = e
                 code = "HTTP_ERROR"
                 msg = f"请求失败：{e}"
 
@@ -133,7 +129,7 @@ class SqlExecutor:
     def call(
         self,
         template_name_or_sql: str,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         *,
         timeout_ms: int = 10_000,
         retries: int = 0,
@@ -186,7 +182,7 @@ class SqlExecutor:
                 elapsed_ms=int((time.perf_counter() - start) * 1000),
             )
 
-        last_err: Optional[Exception] = None
+        last_err: Exception | None = None
         attempts = retries + 1
         for attempt in range(1, attempts + 1):
             try:
@@ -196,7 +192,7 @@ class SqlExecutor:
                     rows = cur.fetchall()
                     # 统一 row→dict（按列名），避免经验教训 1925962 的列序错位
                     cols = [d[0] for d in cur.description] if cur.description else []
-                    result = [dict(zip(cols, row)) for row in rows]
+                    result = [dict(zip(cols, row, strict=False)) for row in rows]
                     return ToolResult.success(
                         data=result,
                         msg=f"SQL 模板 {template_name_or_sql} 返回 {len(result)} 行",
@@ -234,9 +230,9 @@ class ScriptExecutor:
     def call(
         self,
         command: str,
-        args: Optional[list[str]] = None,
+        args: list[str] | None = None,
         *,
-        cwd: Optional[str] = None,
+        cwd: str | None = None,
         timeout_ms: int = 30_000,
     ) -> ToolResult:
         start = time.perf_counter()
@@ -296,7 +292,7 @@ class ScriptExecutor:
 # =============================================================
 
 
-def execute_tool(tool_spec: Any, args: dict, trace_id: Optional[str] = None) -> ToolResult:
+def execute_tool(tool_spec: Any, args: dict, trace_id: str | None = None) -> ToolResult:
     """按 ToolSpec.target 分发执行器；direct 直接调用 executor(args, trace_id=...)。
 
     仅在需要显式路由时使用，默认情况各工具 executor 自行处理。

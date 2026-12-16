@@ -18,12 +18,9 @@
 
 from __future__ import annotations
 
-import json
-import re
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Optional
-
+from typing import Any
 
 # =============================================================
 # YAML 依赖（可选）
@@ -138,20 +135,22 @@ def load_rules() -> list[Rule]:
             expected = d.get("expected_pattern")
         out.append(
             Rule(
-                rule_id=d["rule_id"],
-                standard=d["standard"],
-                clause=d["clause"],
-                type=d["type"],
-                target_field=d["target_field"],
-                expected=expected,
-                severity=d.get("severity", "warning"),
-                description=d.get("description", ""),
+                rule_id=str(d["rule_id"]),
+                standard=str(d["standard"]),
+                # 注意：YAML 会把 "5.1" 解析为 float，条款号必须是字符串，
+                # 否则与 fallback 路径（纯字符串）语义不一致
+                clause=str(d["clause"]),
+                type=str(d["type"]),
+                target_field=str(d["target_field"]),
+                expected=str(expected) if expected is not None else None,
+                severity=str(d.get("severity", "warning")),
+                description=str(d.get("description", "")),
             )
         )
     return out
 
 
-def get_rule_by_id(rule_id: str) -> Optional[Rule]:
+def get_rule_by_id(rule_id: str) -> Rule | None:
     for r in load_rules():
         if r.rule_id == rule_id:
             return r

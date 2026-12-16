@@ -16,11 +16,10 @@ from __future__ import annotations
 import re
 import threading
 import time
-from typing import Any, Optional
+from typing import Any
 
 from .models import ToolResult
 from .registry import REGISTRY
-
 
 # =============================================================
 # 1. 注入拦截
@@ -47,7 +46,7 @@ def check_injection(value: Any) -> list[str]:
         if isinstance(v, dict):
             for k, vv in v.items():
                 _walk(vv, f"{path}.{k}" if path else k)
-        elif isinstance(v, (list, tuple)):
+        elif isinstance(v, list | tuple):
             for i, vv in enumerate(v):
                 _walk(vv, f"{path}[{i}]")
         elif isinstance(v, str):
@@ -66,7 +65,7 @@ def check_injection(value: Any) -> list[str]:
 _SUPER_ROLES: set[str] = {"admin", "owner", "root"}
 
 
-def check_permission(tool_name: str, role: str) -> Optional[str]:
+def check_permission(tool_name: str, role: str) -> str | None:
     """返回 None = 通过；否则返回拒绝理由。"""
     spec = REGISTRY.get(tool_name)
     if spec is None:
@@ -93,7 +92,7 @@ RATE_WINDOW_SEC = 60
 RATE_MAX = 60  # 每分钟每工具 60 次
 
 
-def check_rate_limit(tenant: str, tool_name: str) -> Optional[str]:
+def check_rate_limit(tenant: str, tool_name: str) -> str | None:
     """滑动窗口限流。返回 None=通过；否则返回拒绝理由。"""
     key = (tenant, tool_name)
     now = time.time()
@@ -143,7 +142,7 @@ def _get_circuit(tool_name: str) -> _CircuitState:
     return c
 
 
-def check_circuit(tool_name: str) -> Optional[str]:
+def check_circuit(tool_name: str) -> str | None:
     """熔断检查。返回 None=允许调用；否则='已熔断'。"""
     c = _get_circuit(tool_name)
     now = time.time()
@@ -181,11 +180,7 @@ def record_result_for_circuit(tool_name: str, ok: bool) -> None:
                 _circuit_half_open.discard(tool_name)
             return
 
-        # 正常状态下计算错误率
-        window_total = len(c.fail_times) + (1 if not ok else 1)  # 本次也算
-        # 简化：fail_times 就是窗口内失败数，total 用 fail_times / error_rate 不够准
-        # 换一种：维护窗口内所有调用
-        # 这里我们简化：直接用 fail_times 在窗口内的数量 / 估算的总数（用计数）
+        # 正常状态下计算错误率：窗口内失败数 / 估算调用总数（上限 50 防突刺）
         error_rate = len(c.fail_times) / max(1, min(c.total, 50))
         if error_rate >= CIRCUIT_THRESHOLD and len(c.fail_times) >= 3:
             c.open_until = now + CIRCUIT_OPEN_SEC
@@ -208,7 +203,7 @@ def run_guards(
     args: Any,
     role: str = "default",
     tenant: str = "default",
-) -> Optional[ToolResult]:
+) -> ToolResult | None:
     """返回 None=全部通过；否则返回拦截产生的 ToolResult.fail。
 
     任何一关失败都短路返回，不影响后续关卡。

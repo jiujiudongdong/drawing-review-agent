@@ -12,11 +12,10 @@
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass, field
-from typing import Any, Optional
+from dataclasses import asdict, dataclass
+from typing import Any
 
 from .loader import Rule, load_rules
-
 
 # =============================================================
 # 单条结论
@@ -42,10 +41,10 @@ class RuleResult:
 # =============================================================
 
 
-def _get_field(obj: Any, dotted_path: str) -> tuple[Optional[Any], str]:
+def _get_field(obj: Any, dotted_path: str) -> tuple[Any | None, str]:
     """按点号路径取值。返回 (value_or_None, error_reason_or_empty)。"""
     cur = obj
-    for i, part in enumerate(dotted_path.split(".")):
+    for part in dotted_path.split("."):
         if cur is None:
             return None, f"字段 '{dotted_path}' 前级已为 None（在 '{part}'）"
         if isinstance(cur, dict):
@@ -100,7 +99,7 @@ def _eval_rule(rule: Rule, elements: Any) -> RuleResult:
                 rule_id=rule.rule_id, standard=rule.standard, clause=rule.clause,
                 status="fail", severity=rule.severity,
                 message=f"字段 '{rule.target_field}' 为空，不符合要求。",
-                evidence=f"期望 ≥1，实际 0",
+                evidence="期望 ≥1，实际 0",
             )
         # 不是 list → 按字符串处理
         if isinstance(value, str):
@@ -166,7 +165,7 @@ def _eval_rule(rule: Rule, elements: Any) -> RuleResult:
 # =============================================================
 
 
-def evaluate(elements: Any, rules: Optional[list[Rule]] = None) -> list[RuleResult]:
+def evaluate(elements: Any, rules: list[Rule] | None = None) -> list[RuleResult]:
     """对 DrawingElements 跑全部规则，返回逐条 RuleResult 列表。
 
     Args:

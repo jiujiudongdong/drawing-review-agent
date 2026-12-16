@@ -13,7 +13,8 @@ import json
 import re
 import time
 import uuid
-from typing import Any, Optional
+from collections.abc import Callable
+from typing import Any
 
 # =============================================================
 # 敏感字段脱敏
@@ -44,7 +45,7 @@ def sanitize_args(args: Any) -> Any:
         return [sanitize_args(v) for v in args]
     if isinstance(args, tuple):
         return tuple(sanitize_args(v) for v in args)
-    if isinstance(args, (int, float, bool, type(None), str)):
+    if isinstance(args, int | float | bool | None | str):
         return args
     try:
         return str(args)
@@ -98,7 +99,7 @@ def record_call(
     msg: str = "",
     code: str = "",
     elapsed_ms: int = 0,
-    trace_id: Optional[str] = None,
+    trace_id: str | None = None,
     tenant: str = "default",
     role: str = "default",
     data_summary: Any = None,
@@ -179,7 +180,7 @@ def query_by_trace(trace_id: str) -> list[dict[str, Any]]:
 
     out: list[dict[str, Any]] = []
     for row in rows:
-        r = dict(zip(cols, row))
+        r = dict(zip(cols, row, strict=False))
         r["args_json"] = json.loads(r["args_json"])
         r["result_json"] = json.loads(r["result_json"])
         r["ok"] = bool(r["ok"])
@@ -208,7 +209,7 @@ def query_failures(limit: int = 100) -> list[dict[str, Any]]:
         cols = [d[0] for d in cur.description] if cur.description else []
     out: list[dict[str, Any]] = []
     for row in rows:
-        r = dict(zip(cols, row))
+        r = dict(zip(cols, row, strict=False))
         r["args_json"] = json.loads(r["args_json"])
         r["result_json"] = json.loads(r["result_json"])
         r["ok"] = bool(r["ok"])
@@ -231,11 +232,13 @@ def audit(tool_name: str, tenant: str = "default") -> Callable[[Callable[..., An
     """
 
     def _decorator(func: Callable[..., Any]) -> Callable[..., Any]:
-        def _wrapper(args: dict, trace_id: Optional[str] = None, **kwargs: Any) -> Any:
+        def _wrapper(args: dict, trace_id: str | None = None, **kwargs: Any) -> Any:
             start = time.perf_counter()
+            exec_error: Exception | None = None
             try:
                 result = func(args, trace_id=trace_id, **kwargs)
             except Exception as e:
+                exec_error = e
                 result = None
 
             elapsed = int((time.perf_counter() - start) * 1000)
@@ -243,11 +246,11 @@ def audit(tool_name: str, tenant: str = "default") -> Callable[[Callable[..., An
             if result is None:
                 record_call(
                     tool=tool_name, args=args, ok=False,
-                    msg=f"executor threw: {e}", code="EXECUTOR_THREW",
+                    msg=f"executor threw: {exec_error}", code="EXECUTOR_THREW",
                     elapsed_ms=elapsed, trace_id=trace_id, tenant=tenant,
                 )
                 from .models import ToolResult
-                return ToolResult.fail(msg=f"工具执行异常：{e}", code="EXECUTOR_THREW",
+                return ToolResult.fail(msg=f"工具执行异常：{exec_error}", code="EXECUTOR_THREW",
                                         elapsed_ms=elapsed, trace_id=trace_id)
 
             # result 应为 ToolResult

@@ -8,9 +8,9 @@ description 必须写「什么时候用」而不是「实现什么」——供 L
 
 from __future__ import annotations
 
-import inspect
-from dataclasses import dataclass, field
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass
@@ -36,7 +36,7 @@ class ToolSpec:
     permission: str = ""
     timeout_ms: int = 10_000
     retries: int = 0
-    args_model: Optional[Any] = None
+    args_model: Any | None = None
     enabled: bool = True
 
 
@@ -46,13 +46,13 @@ REGISTRY: dict[str, ToolSpec] = {}
 
 def register(
     *,
-    name: Optional[str] = None,
+    name: str | None = None,
     description: str,
     target: str = "direct",
     permission: str = "",
     timeout_ms: int = 10_000,
     retries: int = 0,
-    args_model: Optional[Any] = None,
+    args_model: Any | None = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """装饰器：把函数注册为工具。
 
@@ -92,5 +92,5 @@ def list_tools() -> list[ToolSpec]:
     return [t for t in sorted(REGISTRY.values(), key=lambda x: x.name) if t.enabled]
 
 
-def get_tool(name: str) -> Optional[ToolSpec]:
+def get_tool(name: str) -> ToolSpec | None:
     return REGISTRY.get(name)

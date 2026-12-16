@@ -5,7 +5,7 @@
 生产环境切换时，仅需替换 .env / 环境变量值，接口保持不变。
 
 ———————————————————————————————————————————————
-来源：dispatch-agent/agentkit/common/config.py（原名 platform）
+来源：共享平台层 agentkit/common/config.py（原名 platform）
 复用方式：直接复制（见项目根 README.md）
 ———————————————————————————————————————————————
 """
@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from typing import Optional
 
 try:
     from dotenv import load_dotenv
@@ -26,7 +25,7 @@ except ImportError:
     pass
 
 
-def _env(name: str, default: Optional[str] = None) -> Optional[str]:
+def _env(name: str, default: str | None = None) -> str | None:
     """读取环境变量，缺失时返回 default。"""
     return os.environ.get(name, default)
 
@@ -68,7 +67,7 @@ class RunConfig:
     prompt_version: str = field(default_factory=lambda: _env("PROMPT_VERSION", "v1"))
 
     # —— 追踪 ——
-    trace_id: Optional[str] = field(default_factory=lambda: _env("TRACE_ID", None))
+    trace_id: str | None = field(default_factory=lambda: _env("TRACE_ID", None))
 
     # —— 多模态 ——
     vision_model: str = field(

@@ -1,0 +1,24 @@
+name: Multimodal CI (manual)
+
+# 多模态依赖体积大（OpenCV / PaddleOCR / PaddlePaddle），默认不随每次提交运行。
+# 需要验证多模态链路时，在 GitHub Actions 页面手动触发（Run workflow）。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  multimodal-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install multimodal deps
+        run: pip install -e ".[multimodal]"
+      - name: Multimodal smoke suites
+        run: |
+          python tests/_smoke_multimodal_a.py
+          python tests/_smoke_multimodal_b.py

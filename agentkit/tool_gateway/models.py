@@ -7,8 +7,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any, Optional
+from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass
@@ -24,12 +24,12 @@ class ToolResult:
     msg: str = ""
     code: str = ""  # 工具自定义状态码，如 "TIMEOUT" / "SQL_REJECTED" / "INJECTION_BLOCKED"
     elapsed_ms: int = 0
-    trace_id: Optional[str] = None
+    trace_id: str | None = None
 
     @classmethod
-    def success(cls, data: Any = None, msg: str = "", elapsed_ms: int = 0, trace_id: Optional[str] = None) -> "ToolResult":
+    def success(cls, data: Any = None, msg: str = "", elapsed_ms: int = 0, trace_id: str | None = None) -> ToolResult:
         return cls(ok=True, data=data, msg=msg, code="OK", elapsed_ms=elapsed_ms, trace_id=trace_id)
 
     @classmethod
-    def fail(cls, msg: str, code: str = "", elapsed_ms: int = 0, trace_id: Optional[str] = None) -> "ToolResult":
+    def fail(cls, msg: str, code: str = "", elapsed_ms: int = 0, trace_id: str | None = None) -> ToolResult:
         return cls(ok=False, msg=msg, code=code, elapsed_ms=elapsed_ms, trace_id=trace_id)

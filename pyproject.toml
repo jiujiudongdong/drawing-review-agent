@@ -31,6 +31,12 @@ dev = [
     "ruff>=0.4",
     "gitleaks>=8.18",
 ]
+multimodal = [
+    "opencv-python>=4.8",
+    "numpy>=1.26",
+    "paddleocr>=2.7",
+    "paddlepaddle>=2.6",
+]
 
 [project.scripts]
 drawing-review-api = "api.main:app"

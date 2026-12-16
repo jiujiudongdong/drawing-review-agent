@@ -76,6 +76,14 @@ class RunConfig:
     )
     ocr_engine: str = field(default_factory=lambda: _env("OCR_ENGINE", "paddleocr"))
 
+    # —— 多模态追加（审图专用，不改既有字段） ——
+    image_max_side: int = field(
+        default_factory=lambda: _env_int("IMAGE_MAX_SIDE", 1280)
+    )
+    ocr_conf_threshold: float = field(
+        default_factory=lambda: _env_float("OCR_CONF_THRESHOLD", 0.6)
+    )
+
     # —— 本地轻量模式路径（生产替换为服务端地址） ——
     ollama_base_url: str = field(
         default_factory=lambda: _env("OLLAMA_BASE_URL", "http://localhost:11434/v1")
@@ -97,6 +105,8 @@ class RunConfig:
             "MODEL_NAME": self.model_name,
             "VISION_MODEL": self.vision_model,
             "OCR_ENGINE": self.ocr_engine,
+            "IMAGE_MAX_SIDE": str(self.image_max_side),
+            "OCR_CONF_THRESHOLD": str(self.ocr_conf_threshold),
             "PROMPT_VERSION": self.prompt_version,
             "OLLAMA_BASE_URL": self.ollama_base_url,
             "QDRANT_PATH": self.qdrant_path,

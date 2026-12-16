@@ -16,9 +16,14 @@ import os
 from dataclasses import dataclass, field
 from typing import Optional
 
-from dotenv import load_dotenv
+try:
+    from dotenv import load_dotenv
 
-load_dotenv()
+    load_dotenv()
+except ImportError:
+    # 生产环境或未安装 python-dotenv 时，直接依赖系统环境变量即可。
+    # RunConfig 所有字段均有 default，无 dotenv 不会导致 import 失败。
+    pass
 
 
 def _env(name: str, default: Optional[str] = None) -> Optional[str]:

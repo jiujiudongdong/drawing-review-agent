@@ -14,13 +14,13 @@ from __future__ import annotations
 import os
 import subprocess
 import time
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from .models import ToolResult
 
 
-class ExecutorTarget(str, Enum):
+class ExecutorTarget(StrEnum):
     DIRECT = "direct"
     HTTP = "http"
     SQL = "sql"

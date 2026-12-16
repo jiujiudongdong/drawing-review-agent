@@ -13,6 +13,11 @@ from .executors import (
     SqlExecutor,
     execute_tool,
 )
+from .guard import run_guards, check_injection, check_permission
+from .api import to_openai_tools
+
+# 导入即触发 @register 装饰器，让演示工具自动进 REGISTRY
+from . import tools  # noqa: F401
 
 __all__ = [
     "ToolResult",
@@ -24,4 +29,10 @@ __all__ = [
     "SqlExecutor",
     "ScriptExecutor",
     "execute_tool",
+    # 风控
+    "run_guards",
+    "check_injection",
+    "check_permission",
+    # API / schema
+    "to_openai_tools",
 ]

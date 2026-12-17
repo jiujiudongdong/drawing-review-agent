@@ -14,19 +14,19 @@
 
 ## 效果展示
 
-静态 Demo 完整页面（`demo/index.html?demo=1`）：上传图纸 → 图纸预览 → 规则检查结果 → 六节点执行轨迹。
+**① 静态 Demo 主界面** —— 上传图纸 → 图纸预览 → 规则检查结果 → 六节点执行轨迹（`demo/index.html?demo=1`）
 
 <img src="docs/images/demo-overview.png" width="820" alt="drawing-review-agent 静态 Demo 主界面">
 
-**① 合成工程图预览** —— `data/synthetic/synthetic_drawing_001.svg`，含图框、标题栏、明细表、尺寸标注与元件编号，由脚本程序生成，不含任何真实企业图纸信息。
+**② 合成工程图预览** —— `data/synthetic/synthetic_drawing_001.svg`，含图框、标题栏、明细表、尺寸标注与元件编号，由脚本程序生成，不含任何真实企业图纸信息。
 
 <img src="docs/images/drawing-preview.png" width="560" alt="程序生成的合成工程图预览">
 
-**② 审图结果** —— 每条规则输出「现象 + 依据条款 + 严重度 + 证据」，只报现象，不下"合格 / 不合格"总判定。
+**③ 审图结果** —— 每条规则输出「现象 + 依据条款 + 严重度 + 证据」，只报现象，不下"合格 / 不合格"总判定。
 
 <img src="docs/images/review-result.png" width="820" alt="审图结果：规则 / 标准条款 / 状态 / 严重度 / 现象 / 证据">
 
-**③ Agent 六节点执行轨迹** —— `preprocess → ocr → extract → rule_match → vision_reason → human_review`，每节点记录状态与备注。
+**④ Agent 六节点执行轨迹** —— `preprocess → ocr → extract → rule_match → vision_reason → human_review`，每节点记录状态与备注。
 
 <img src="docs/images/agent-trace.png" width="820" alt="Agent 六节点执行轨迹">
 
@@ -493,7 +493,7 @@ curl -X POST http://127.0.0.1:8000/tools/query_spec_clause \
 3. 评测四项指标缺人工标注 ground truth，暂不输出数值。
 4. 规则库仅 7 条（GB/T 4458.4 / 16675.2 公开国标节选），覆盖度有限。
 5. 限流与熔断状态为进程内内存实现，多实例部署需换 Redis 等共享存储。
-6. Demo 为静态 mock，未与后端联调。
+6. Demo 为静态页面，未与后端联调：展示的是离线管线真实输出的快照，上传本地文件只会预览、不会真实送审。
 
 ---
 

@@ -8,15 +8,55 @@
 [![CI](https://github.com/jiujiudongdong/drawing-review-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/jiujiudongdong/drawing-review-agent/actions/workflows/ci.yml)
 [![Ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
-**一句话介绍**：一个面向工程图纸（SVG / PNG / PDF）的 AI 审图 Agent——多模态图像理解 + 传统 CV 预处理 + 声明式规则引擎 + 六节点人工协同编排。系统输出「现象 + 依据条款 + 复核等级」，**不替人下合格判定**。
+**一句话介绍**：一个面向工程图纸（SVG / PNG）的 AI 审图 Agent——多模态要素抽取 + 传统 CV 预处理 + 声明式规则引擎 + 六节点人工协同编排。系统输出「现象 + 依据条款 + 复核等级」，**不替人下合格判定**。
+
+---
+
+## 效果展示
+
+静态 Demo 完整页面（`demo/index.html?demo=1`）：上传图纸 → 图纸预览 → 规则检查结果 → 六节点执行轨迹。
+
+<img src="docs/images/demo-overview.png" width="820" alt="drawing-review-agent 静态 Demo 主界面">
+
+**① 合成工程图预览** —— `data/synthetic/synthetic_drawing_001.svg`，含图框、标题栏、明细表、尺寸标注与元件编号，由脚本程序生成，不含任何真实企业图纸信息。
+
+<img src="docs/images/drawing-preview.png" width="560" alt="程序生成的合成工程图预览">
+
+**② 审图结果** —— 每条规则输出「现象 + 依据条款 + 严重度 + 证据」，只报现象，不下"合格 / 不合格"总判定。
+
+<img src="docs/images/review-result.png" width="820" alt="审图结果：规则 / 标准条款 / 状态 / 严重度 / 现象 / 证据">
+
+**③ Agent 六节点执行轨迹** —— `preprocess → ocr → extract → rule_match → vision_reason → human_review`，每节点记录状态与备注。
+
+<img src="docs/images/agent-trace.png" width="820" alt="Agent 六节点执行轨迹">
+
+> **截图数据说明**：页面为静态 HTML（不调用后端），表中数据取自离线六节点管线对该合成图纸的**真实运行输出**（等价于 `POST /review` 的返回）。本机未安装 PaddleOCR / OpenCV、也未接入视觉模型，`ocr` 与 `vision_reason` 走仓库内置的 mock 降级路径，因此以上结果**不代表真实视觉模型能力**——详见[已知限制](#已知限制)。
+
+<details>
+<summary>展开：同一次运行的真实输出文本（节选）</summary>
+
+```
+DIM-001 [warning] pass   字段 'dimensions' 存在 1 条，符合要求。        依据: GB/T 4458.4-2003 3.2.1  证据: 期望 ≥1，实际 1
+PL-001  [info]    fail   字段 'parts_list' 为空，不符合要求。          依据: GB/T 4458.4-2003 6.2    证据: 期望 ≥1，实际 0
+TB-001  [error]   fail   字段 'title_block.drawing_no' 值未填写。      依据: GB/T 4458.4-2003 5.1    证据: 期望非空，实际 None
+TB-002  [warning] fail   字段 'title_block.scale' 值未填写。           依据: GB/T 4458.4-2003 5.1    证据: 期望非空，实际 None
+TB-003  [warning] pass   字段 'title_block.date' 值填写。              依据: GB/T 4458.4-2003 5.1    证据: 期望非空，实际 '2026-12-14'
+TB-004  [warning] fail   字段 'title_block.scale' 格式不符合 '^\d+[:：]\d+$'。  依据: GB/T 4458.4-2003 5.1
+TB-005  [warning] pass   字段 'title_block.date' 格式符合 '^\d{4}-\d{1,2}-\d{1,2}$'。
+```
+
+节点轨迹：`preprocess: skipped_no_opencv` → `ocr: 4 lines` → `extract: drawing_no=None, dims=1` → `rule_match: 7 rules, 4 fails` → `vision_reason: 4 phenomena, need_human=True` → `human_review: decision=auto_pass`
+</details>
+
+> 输出为「现象 + 条款 + 等级」，**没有**"合格 / 不合格"总判定（设计见 [docs/adr/004-no-pass-fail-overall.md](docs/adr/004-no-pass-fail-overall.md)）。
 
 ---
 
 ## 目录
 
+- [效果展示](#效果展示)
 - [项目背景](#项目背景)
 - [核心功能](#核心功能)
-- [效果展示](#效果展示)
 - [系统架构](#系统架构)
 - [Agent 工作流程](#agent-工作流程)
 - [技术栈](#技术栈)
@@ -62,39 +102,9 @@
 | 合成数据生成 | 纯标准库生成带图框 / 标题栏 / 尺寸标注 / 元件编号 / 明细表的工程图 SVG（25 张） | ✅ 已实现 |
 | 评测指标 | EDR / RHP / FPR / FNR 四项审图专属指标定义 + 系统侧提取率实测 | 🧪 指标已定义，ground truth 标注集待补 |
 | FastAPI 服务 | 4 个接口：审图 / 工具调用 / 工具列表 / 评测 | ✅ 已实现 |
-| 静态 Demo | 单页 HTML（内嵌 CSS/JS，零 CDN），mock 数据演示交互流程 | ✅ 已实现 |
+| 静态 Demo | 单页 HTML（内嵌 CSS/JS，零 CDN）：上传预览 / 规则结果表 / 节点轨迹；数据取自离线管线真实输出，支持 `?demo=1&focus=result` 分区截图 | ✅ 已实现 |
 
 > ✅ 已实现：代码可用且有测试覆盖；🧪 实验性：骨架可用但依赖未完整验证。
-
----
-
-## 效果展示
-
-### 审图结果示例（真实运行输出）
-
-对一张合成图纸跑完整管线，规则引擎逐条输出如下（节选）：
-
-```
-TB-001 [error]    fail              字段 'title_block.drawing_no' 值未填写
-                  依据: GB/T 4458.4-2003 条款 5.1   证据: 期望非空，实际 None
-TB-002 [warning]  pass              字段 'title_block.scale' 值填写
-                  依据: GB/T 4458.4-2003 条款 5.1   证据: 期望非空，实际 '1:2'
-DIM-001 [warning] fail              字段 'dimensions' 为空，不符合要求
-                  依据: GB/T 4458.4-2003 条款 3.2.1 证据: 期望 ≥1，实际 0
-```
-
-> 注意：输出为「现象 + 条款 + 等级」，**没有**"合格 / 不合格"总判定。
-
-### 合成图纸样例
-
-示例：`data/synthetic/synthetic_drawing_001.svg`（点击查看 → [synthetic_drawing_001.svg](data/synthetic/synthetic_drawing_001.svg)）
-
-25 张合成图纸全部由 `scripts/gen_synthetic_drawings.py` 程序生成（纯标准库），不含任何真实企业图纸信息。可直接用浏览器打开任一 SVG 查看图框、标题栏、尺寸标注、元件编号与明细表。
-
-### 静态 Demo
-
-`demo/index.html` 为单页静态演示（浏览器直接打开），三块区域：上传预览 → 审图结果表 → 工具调用审计。
-**注意**：Demo 内为 mock 数据，仅演示 UI 与交互流程，不代表真实模型输出。
 
 ---
 
@@ -104,7 +114,7 @@ DIM-001 [warning] fail              字段 'dimensions' 为空，不符合要求
 graph TB
     subgraph API["api/ — FastAPI"]
         R1["POST /review"]
-        R2["POST /tools/name"]
+        R2["POST /tools/{name}"]
         R3["GET /tools"]
         R4["POST /eval/run"]
     end
@@ -271,6 +281,7 @@ drawing-review-agent/
 ├── api/main.py                    # FastAPI 四接口
 ├── demo/index.html                # 静态 Demo（内嵌 CSS/JS，零 CDN）
 ├── docs/                          # metrics / pitfalls / ADR 决策记录
+│   └── images/                    #   README 展示截图（Demo 与合成图纸实拍）
 ├── scripts/gen_synthetic_drawings.py   # 合成图纸生成器（纯标准库）
 ├── data/synthetic/                # 25 张合成图纸 SVG
 ├── tests/                         # pytest 单测 + 独立冒烟套件
@@ -340,6 +351,15 @@ drawing-review-api
 ```powershell
 start demo\index.html
 ```
+
+打开后在浏览器地址栏追加查询参数即可进入演示 / 分区视图（本页顶部截图即 `?demo=1`）：
+
+| 参数 | 作用 |
+|------|------|
+| `?demo=1` | 自动载入合成图纸、渲染审图结果与节点轨迹（用于演示 / 截图） |
+| `&focus=result` | 只显示审图结果卡片 |
+| `&focus=audit` | 只显示 Agent 节点轨迹卡片 |
+| `&focus=upload` | 只显示上传与预览卡片 |
 
 ### 6. 生成合成图纸
 
@@ -420,14 +440,14 @@ curl -X POST http://127.0.0.1:8000/tools/query_spec_clause \
 
 ## 测试与评测
 
-### 实际验证结果（本机 Windows + Python 3.12，2026-12-16）
+### 实际验证结果（本机 Windows + Python 3.12，2026-12-17）
 
 | 项目 | 结果 |
 |------|------|
 | pytest 单元测试 | **22 passed, 0 failed**（真实运行） |
-| 冒烟套件 5 组 | **全部通过**（37 + 34 + 17 + 22 + 28 项检查） |
+| 冒烟套件 5 组 | **全部通过**（37 + 34 + 17 + 22 + 28 项检查，共 138 项） |
 | `compileall` 全量编译 | 通过 |
-| ruff check（项目文件） | 0 问题（本地 ruff 二进制受机器文件过滤驱动干扰，改用 stdin 通道逐文件校验） |
+| ruff check / format（43 个 Python 文件） | **0 问题，格式全部通过**（本地 ruff 二进制受机器文件过滤驱动干扰，改用 stdin 通道逐文件校验） |
 | `pip install -e ".[dev]"` | 成功，`pip check` 无冲突 |
 
 ### 评测指标（定义见 docs/metrics.md）
@@ -460,7 +480,7 @@ curl -X POST http://127.0.0.1:8000/tools/query_spec_clause \
 ## 项目当前状态
 
 - **已实现**：完整六节点管线、规则引擎（7 条公开国标规则）、工具网关（含四关风控）、审计链路、数据中台、FastAPI 四接口、合成数据生成器、CI。
-- **实验性**：MCP server 骨架（TODO 未完成）、评测指标（缺人工标注集）、vision_reason 接真实视觉模型（未接入 Ollama 实测）。
+- **实验性**：MCP server 骨架（`tools/list` 与 `tools/call` 尚未实现）、评测指标（缺人工标注集）、vision_reason 接真实视觉模型（未接入 Ollama 实测）。
 - **尚未验证**：PaddleOCR 真实识别效果、OpenCV 预处理真实效果（本机未安装这两个可选依赖，测试均为 mock 降级路径）。
 - **后续计划**：见 Roadmap。
 

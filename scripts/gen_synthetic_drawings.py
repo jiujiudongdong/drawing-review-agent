@@ -177,33 +177,32 @@ def _draw_titlebar(
     date: str,
     view_code: str,
 ) -> None:
-    """右下角标题栏（140×40），内嵌表格线。"""
+    """标题栏（140×40）：上 16 为部件名，下 24 拆成「标签行 + 值行」五列。"""
     _rect(svg, offset_x, offset_y, _TITLEBAR_W, _TITLEBAR_H, "frame")
 
-    # 竖线列宽（从左到右）
-    cols = [28, 44, 28, 28, 12]
-    x = offset_x
+    # 横向分带：0-16 部件名 / 16-28 标签 / 28-40 值
+    name_h, label_h = 16, 12
+    y_label = offset_y + name_h
+    y_value = y_label + label_h
+    _line(svg, offset_x, y_label, offset_x + _TITLEBAR_W, y_label)
+    _line(svg, offset_x, y_value, offset_x + _TITLEBAR_W, y_value)
+
+    # 竖线列宽（从左到右，合计 140），按累计偏移求每格中心
+    cols = [20, 40, 14, 24, 42]
+    xs = [offset_x]
     for c in cols:
-        x += c
-        _line(svg, x, offset_y, x, offset_y + _TITLEBAR_H)
+        xs.append(xs[-1] + c)
+        _line(svg, xs[-1], y_label, xs[-1], offset_y + _TITLEBAR_H)
 
-    # 横线分两排
-    mid_y = offset_y + _TITLEBAR_H / 2
-    _line(svg, offset_x, mid_y, offset_x + _TITLEBAR_W, mid_y)
+    labels = ["比例", "图号", "版本", "视图", "日期"]
+    values = [scale, drawing_no, version, view_code, date]
+    for i, (label, val) in enumerate(zip(labels, values, strict=True)):
+        cx = (xs[i] + xs[i + 1]) / 2
+        _text(svg, cx, y_label + label_h / 2, label, 6)
+        _text(svg, cx, y_value + label_h / 2, val, 7)
 
-    def cell(cx: float, cy_top: float, cy_bot: float, label: str, val: str) -> None:
-        _text(svg, cx, (cy_top + mid_y) / 2, label, 6)
-        _text(svg, cx, (mid_y + cy_bot) / 2, val, 7)
-
-    cxs = [offset_x + c / 2 for c in cols]
-    cell(cxs[0], offset_y + _TITLEBAR_H, offset_y, "比例", scale)
-    cell(cxs[1], offset_y + _TITLEBAR_H, offset_y, "图号", drawing_no)
-    cell(cxs[2], offset_y + _TITLEBAR_H, offset_y, "版本", version)
-    cell(cxs[3], offset_y + _TITLEBAR_H, offset_y, "视图", view_code)
-    cell(cxs[4], offset_y + _TITLEBAR_H, offset_y, "日期", date)
-
-    # 部件名居中
-    _text(svg, offset_x + _TITLEBAR_W / 2, mid_y, part_name, 9)
+    # 部件名独占上带，居中
+    _text(svg, offset_x + _TITLEBAR_W / 2, offset_y + name_h / 2, part_name, 9)
 
 
 def _draw_main_view(svg: ET.Element, cx: float, cy: float, rng: random.Random) -> str:
@@ -298,34 +297,33 @@ def _draw_parts_list(
     width: float,
     rows: list[tuple[int, str, int, str]],
 ) -> None:
-    """明细表：序号 / 名称 / 数量 / 材料。"""
-    col_w = [16, width - 50, 14, 20]
+    """明细表：表头在上、逐行向下；列中心按累计偏移计算。"""
+    col_w = [16, width - 66, 16, 34]
     row_h = 7
     total_h = row_h * (len(rows) + 1)
 
     _rect(svg, x0, y0, width, total_h, "frame")
 
-    # 表头
+    # 竖线 + 表头
     headers = ["序号", "名称", "数量", "材料"]
-    x = x0
+    xs = [x0]
     for i, hdr in enumerate(headers):
-        # 竖线
-        xx = x + col_w[i]
-        _line(svg, xx, y0, xx, y0 + total_h, "inner")
-        _text(svg, x + col_w[i] / 2, y0 + total_h - row_h / 2, hdr, 6)
-        x += col_w[i]
+        xs.append(xs[-1] + col_w[i])
+        if i < len(headers) - 1:
+            _line(svg, xs[-1], y0, xs[-1], y0 + total_h, "inner")
+        _text(svg, (xs[i] + xs[i + 1]) / 2, y0 + row_h / 2, hdr, 6)
 
-    # 横线
+    # 横线（表头下边线 + 每行底线）
     for r in range(len(rows) + 1):
-        yy = y0 + total_h - r * row_h
+        yy = y0 + row_h * (r + 1)
         _line(svg, x0, yy, x0 + width, yy, "inner")
 
-    # 填充行
+    # 数据行
     for r, (no, name, qty, mat) in enumerate(rows):
-        yy = y0 + total_h - (r + 0.5) * row_h
+        yy = y0 + row_h * (r + 1.5)
         vals = [str(no), name, str(qty), mat]
         for i, v in enumerate(vals):
-            _text(svg, x0 + col_w[i] / 2, yy, v, 6)
+            _text(svg, (xs[i] + xs[i + 1]) / 2, yy, v, 6)
 
 
 # ============================================================
@@ -352,7 +350,7 @@ def _generate_one(
 
     _draw_frame(svg)
 
-    # 标题栏（右下角）
+    # 标题栏（右上角）
     title_x = _A3_W - _TITLEBAR_W - 5
     title_y = 5
     _draw_titlebar(
@@ -408,12 +406,12 @@ def _generate_one(
         py = rng.randint(150, 230)
         _draw_part_number(svg, px, py, k)
 
-    # 明细表（标题栏左侧往上）
-    pl_x = title_x - 110
+    # 明细表（标题栏左侧，顶边对齐）
+    pl_x = title_x - 120
     pl_y = 5
-    _draw_parts_list(svg, x0=pl_x, y0=pl_y, width=110, rows=parts_rows)
+    _draw_parts_list(svg, x0=pl_x, y0=pl_y, width=120, rows=parts_rows)
 
-    # 公开国标说明（图面上方，灰色小字）
+    # 公开国标说明（图面左下角，灰色小字）
     _text(svg, 15, _A3_H - 12, f"按 {standard} 绘制", 6, anchor="start", extra_class="gray")
 
     # 写文件

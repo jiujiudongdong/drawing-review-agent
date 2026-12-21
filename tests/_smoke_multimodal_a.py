@@ -41,7 +41,10 @@ _t("model_dump 是 dict", isinstance(tl.model_dump(), dict))
 
 print("\n=== 3. preprocess 缺 OpenCV 降级 ===")
 # 用 run_pipeline 走占位路径（合成图是 SVG，无法用 cv2 读）
-result = preprocess.run_pipeline("data/synthetic/synthetic_drawing_001.svg")
+from unittest.mock import patch
+
+with patch.object(preprocess, "_HAS_CV2", False):
+    result = preprocess.run_pipeline("data/synthetic/synthetic_drawing_001.svg")
 _t("返回 PreprocessResult", isinstance(result, PreprocessResult))
 _t("steps_applied 含 skipped_no_opencv", "skipped_no_opencv" in result.steps_applied)
 

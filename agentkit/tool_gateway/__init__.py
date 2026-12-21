@@ -1,5 +1,5 @@
 """
-agentkit.tool_gateway — 三航母之一：工具网关。
+agentkit.tool_gateway — 工具网关，配合安全风控中台处理工具请求。
 
 与业务层完全解耦，提供工具注册、执行、审计、风控等基础设施。
 """

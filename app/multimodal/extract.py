@@ -131,16 +131,21 @@ else:
 # =============================================================
 
 # 比例：1:1, 1:2, 1:5, 2:1 等
-_SCALE_RE = re.compile(r"(\d+)\s*[:：]\s*(\d+)")
+_SCALE_RE = re.compile(r"(?<![\d:：])(\d{1,6})\s*[:：]\s*(\d{1,6})(?![\d:：])")
 
 # 版本：A/B/C
 _VERSION_RE = re.compile(r"\b([A-C])\b")
 
 # 日期：YYYY-MM-DD 或 YYYY/MM/DD
-_DATE_RE = re.compile(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})")
+_DATE_RE = re.compile(r"(?<!\d)(\d{4})\s*[-/]\s*(\d{1,2})\s*[-/]\s*(\d{1,2})(?!\d)")
 
-# 图号：字母+数字+连字符（SAMPLE-001 类型）
-_DRAWING_NO_RE = re.compile(r"\b([A-Za-z]{2,}[-_]\d{2,})\b")
+# 保留完整图号。边界禁止截取较长标识的前缀，纯数字只接受显式图号标签。
+_DRAWING_NO_RE = re.compile(
+    r"(?<![A-Za-z0-9_.-])([A-Za-z]{1,12}[-_.]\d[A-Za-z0-9]*(?:[-_.][A-Za-z0-9]+)*)(?![A-Za-z0-9_.-])"
+)
+_LABELED_DRAWING_NO_RE = re.compile(
+    r"图\s*号\s*[:：]?\s*([A-Za-z0-9][A-Za-z0-9_.-]{1,63})(?![A-Za-z0-9_.-])"
+)
 
 # 视图：主视 / 正视 / 俯视 / 侧视
 _VIEW_RE = re.compile(r"(主视|正视|俯视|侧视)")
@@ -167,9 +172,12 @@ def _extract_title_block(lines: list[str]) -> TitleBlock:
     if m:
         tb.scale = f"{m.group(1)}:{m.group(2)}"
 
-    m = _DRAWING_NO_RE.search(full_text)
-    if m:
-        tb.drawing_no = m.group(1)
+    labeled = _LABELED_DRAWING_NO_RE.search(full_text)
+    matches = {m.group(1) for m in _DRAWING_NO_RE.finditer(full_text)}
+    if labeled:
+        tb.drawing_no = labeled.group(1)
+    elif len(matches) == 1:
+        tb.drawing_no = matches.pop()
 
     m = _VERSION_RE.search(full_text)
     if m:
@@ -224,6 +232,65 @@ def _extract_part_numbers(lines: list[str]) -> list[PartNumber]:
         if m:
             out.append(PartNumber(number=m.group(1)))
     return out
+
+
+def _parts_from_cells(texts: list[str]) -> list[PartListItem]:
+    """按连续表头和四列完整行提取，遇到缺项即终止。"""
+    parts = []
+    for i in range(len(texts) - 3):
+        if texts[i : i + 4] == ["序号", "名称", "数量", "材料"]:
+            for j in range(i + 4, len(texts) - 3, 4):
+                seq, name, qty, material = texts[j : j + 4]
+                if not seq.isdigit() or not qty.isdigit():
+                    break
+                parts.append(PartListItem(seq=seq, name=name, quantity=qty, material=material))
+            break
+    return parts
+
+
+def _table_rows(lines) -> list[PartListItem]:
+    """按四列表头的列中心及相邻行间距约束单元格，保留材料名称中的空格。"""
+    cells = [line for line in lines if line.text and len(line.bbox) == 4]
+
+    def center(cell):
+        return tuple((a + b) / 2 for a, b in zip(cell.bbox[0], cell.bbox[2], strict=True))
+
+    for i in range(len(cells) - 3):
+        header = cells[i : i + 4]
+        if [c.text for c in header] != ["序号", "名称", "数量", "材料"]:
+            continue
+        xs, ys = zip(*(center(c) for c in header), strict=True)
+        spacing = min(xs[j + 1] - xs[j] for j in range(3))
+        h = max(c.bbox[2][1] - c.bbox[0][1] for c in header)
+        if h <= 0 or spacing <= h or max(ys) - min(ys) > h * 0.45:
+            continue
+        parts = []
+        j = i + 4
+        last_y = sum(ys) / 4
+        while j + 4 <= len(cells):
+            row = cells[j : j + 4]
+            coords = [center(c) for c in row]
+            y = coords[0][1]
+            if not h * 0.55 < y - last_y < h * 3:
+                break
+            if any(
+                abs(x - xs[k]) > spacing * 0.48 or abs(b - y) > h * 0.45
+                for k, (x, b) in enumerate(coords)
+            ):
+                break
+            seq, name, qty, material = [c.text for c in row]
+            if not seq.isdigit() or not qty.isdigit():
+                break
+            j += 4
+            if j < len(cells):
+                x2, y2 = center(cells[j])
+                if coords[-1][0] < x2 < xs[-1] + spacing * 0.48 and abs(y2 - y) < h * 0.45:
+                    material += " " + cells[j].text
+                    j += 1
+            parts.append(PartListItem(seq=seq, name=name, quantity=qty, material=material))
+            last_y = y
+        return parts
+    return []
 
 
 def _extract_parts_list(lines: list[str]) -> list[PartListItem]:
@@ -295,6 +362,34 @@ def extract(ocr_result: OCRResult) -> DrawingElements:
         out.title_block = _extract_title_block(texts)
     else:
         out.extraction_notes.append("no_ocr_text_lines")
+
+    if ocr_result.source_kind == "svg_text":
+        # 合成图显式尺寸线、圆圈序号及四列表头，避免将图号/日期计入尺寸。
+        out.dimensions = _extract_dimensions(
+            [ln.text for ln in ocr_result.lines if ln.role == "dimension"]
+        )
+        out.part_numbers = _extract_part_numbers(
+            [ln.text for ln in ocr_result.lines if ln.role == "part"]
+        )
+        out.parts_list = _parts_from_cells(texts)
+        return out
+
+    if ocr_result.source_kind in {"windows_ocr", "rapidocr", "pdf_text"}:
+        # 只接收图面明确标注或有尺寸线证据的数字，禁止以图号、日期等填充。
+        for line in ocr_result.lines:
+            if line.role == "dimension":
+                out.dimensions.append(Dimension(value=line.text))
+        for ln in texts:
+            for m in re.finditer(
+                r"([Ø⌀φΦ])\s*(\d+(?:\.\d+)?)|(?<![\w:./-])(\d+(?:\.\d+)?)\s*m\s*m(?![a-z])",
+                ln,
+                re.I,
+            ):
+                out.dimensions.append(
+                    Dimension(hole_diameter=m[2]) if m[1] else Dimension(value=m[3], unit="mm")
+                )
+        out.parts_list = _table_rows(ocr_result.lines) or _extract_parts_list(texts)
+        return out
 
     out.dimensions = _extract_dimensions(texts)
     out.part_numbers = _extract_part_numbers(texts)

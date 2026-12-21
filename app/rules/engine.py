@@ -139,6 +139,33 @@ def _eval_rule(rule: Rule, elements: Any) -> RuleResult:
             ok = isinstance(value, str) and bool(re.search(pattern, value))
         except re.error:
             ok = False
+        if ok and rule.rule_id == "TB-004":
+            ok = all(int(part) > 0 for part in re.split("[：:]", value))
+            if not ok:
+                return RuleResult(
+                    rule.rule_id,
+                    rule.standard,
+                    rule.clause,
+                    "fail",
+                    rule.severity,
+                    "比例包含零值，请核对原图。",
+                    f"识别比例 {value}",
+                )
+        if ok and rule.rule_id == "TB-005":
+            from datetime import date
+
+            try:
+                date.fromisoformat(value)
+            except ValueError:
+                return RuleResult(
+                    rule.rule_id,
+                    rule.standard,
+                    rule.clause,
+                    "fail",
+                    rule.severity,
+                    "日期不存在，请核对原图。",
+                    f"识别日期 {value}",
+                )
         return RuleResult(
             rule_id=rule.rule_id,
             standard=rule.standard,

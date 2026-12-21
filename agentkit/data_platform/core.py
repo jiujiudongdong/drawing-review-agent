@@ -1,24 +1,4 @@
-"""
-
-agentkit.data_platform — 数据中台。
-
-
-
-**诚实来源说明**：dispatch-agent 仓库的 data_platform/ 仅含空 __init__.py（未提交实现），
-
-这里自建最小可用骨架，复用共享平台层的 agentkit.common.db.get_db 作持久化底座。
-
-
-
-职责：
-
-1. ingest() — 接收 DrawingElements + OCRResult，写入 SQLite
-
-2. parser — 把 multimodal 输出解析为平台统一 schema（追加图片分支，不是文本专属）
-
-3. query() — 按 trace_id / drawing_no / 日期范围检索
-
-"""
+"""图纸结构化结果的解析、入库和追踪编号检索。"""
 
 from __future__ import annotations
 

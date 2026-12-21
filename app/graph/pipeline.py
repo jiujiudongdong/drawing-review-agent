@@ -19,6 +19,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from agentkit.common.db import _resolve_path  # noqa: F401  备用
+from agentkit.risk_platform import Violation
 
 # =============================================================
 # 1. State
@@ -86,6 +87,9 @@ def interrupt(question: str, state: ReviewState) -> str:
 def node_preprocess(state: ReviewState) -> None:
     """预处理节点。"""
     t0 = time.perf_counter()
+    if state.image_path.lower().endswith(".svg"):
+        state.node_traces.append(NodeTrace("preprocess", "skipped", 0, "SVG 原生文字"))
+        return
     try:
         from app.multimodal import preprocess
 
@@ -112,8 +116,21 @@ def node_ocr(state: ReviewState) -> None:
     try:
         from app.multimodal import ocr
 
-        img = getattr(state.preprocessed, "image", None) or state.image_path
-        state.ocr_result = ocr.recognize(img, source_path=state.image_path)
+        if state.image_path.lower().endswith(".svg"):
+            from pathlib import Path
+
+            from agentkit.data_platform.svg import read_svg
+            from agentkit.risk_platform import MAX_BYTES
+
+            with Path(state.image_path).open("rb") as stream:
+                state.ocr_result = read_svg(stream.read(MAX_BYTES + 1), state.image_path)
+        else:
+            img = getattr(state.preprocessed, "image", None)
+            state.ocr_result = ocr.recognize(
+                state.image_path if img is None else img, source_path=state.image_path
+            )
+    except Violation:
+        raise
     except Exception as e:
         state.node_traces.append(
             NodeTrace("ocr", "error", int((time.perf_counter() - t0) * 1000), str(e))
@@ -124,7 +141,7 @@ def node_ocr(state: ReviewState) -> None:
             "ocr",
             "ok",
             int((time.perf_counter() - t0) * 1000),
-            f"{len(state.ocr_result.lines)} lines",
+            f"{state.ocr_result.source_kind}: {len(state.ocr_result.lines)} lines",
         )
     )
 
@@ -210,7 +227,14 @@ def node_vision_reason(state: ReviewState) -> None:
     # 如果有 fail 规则 → need_human=True，触发 human_review
     has_fail = any(r.status == "fail" for r in state.rule_results)
     has_na = any(r.status == "not_applicable" for r in state.rule_results)
-    state.need_human = has_fail or has_na
+    state.need_human = (
+        has_fail
+        or has_na
+        or bool(
+            state.ocr_result
+            and state.ocr_result.source_kind in {"windows_ocr", "rapidocr", "pdf_text"}
+        )
+    )
 
     state.node_traces.append(
         NodeTrace(
@@ -284,6 +308,9 @@ def run_pipeline(
         node_vision_reason,
     ]
 
+    if state.ocr_result is not None and resume_state is not None:
+        # 外部已解码的图纸页沿用后四个节点。
+        steps = steps[2:]
     # 1-5 顺序跑
     for step in steps:
         step(state)

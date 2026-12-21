@@ -152,6 +152,7 @@ def _mock_result(source_path: str, start_time: float, *, reason: str) -> OCRResu
 
     return OCRResult(
         lines=mock_lines,
+        source_kind="mock",
         image_size=(0, 0),
         source_path=source_path,
         elapsed_ms=elapsed,

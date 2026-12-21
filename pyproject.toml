@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "drawing-review-agent"
-version = "0.1.0"
+version = "0.2.0a1"
 description = "AI 智能审图 Agent：多模态工程图理解 + 制图规范规则引擎 + 六节点人工协同编排"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -19,6 +19,14 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Image Processing",
 ]
 dependencies = [
+    "pillow>=11",
+    "winrt-Windows.Media.Ocr; sys_platform=='win32'",
+    "winrt-Windows.Graphics.Imaging; sys_platform=='win32'",
+    "winrt-Windows.Globalization; sys_platform=='win32'",
+    "winrt-Windows.Foundation; sys_platform=='win32'",
+    "winrt-Windows.Foundation.Collections; sys_platform=='win32'",
+    "winrt-Windows.Storage.Streams; sys_platform=='win32'",
+    "pypdfium2>=5.0,<6",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.29",
     "pydantic>=2.6",
@@ -29,6 +37,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+ocr = ["rapidocr-onnxruntime>=1.4.4,<2","onnxruntime>=1.20,<2","opencv-python>=4.10,<5"]
+browser = ["playwright>=1.50"]
 # 开发 / 测试
 dev = [
     "pytest>=8.0",
@@ -51,6 +61,7 @@ where = ["."]
 include = ["agentkit*", "app*", "api*", "scripts*"]
 
 [tool.setuptools.package-data]
+"api" = ["platform.html","index.html"]
 "app.rules" = ["data/*.yaml"]
 
 [tool.ruff]

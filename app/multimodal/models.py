@@ -37,8 +37,9 @@ if _HAS_PYDANTIC:
         """OCR 识别出的一行文字。"""
 
         text: str
+        role: str = "text"
         bbox: list[list[float]]  # [[x1,y1],[x2,y2],[x3,y3],[x4,y4]]
-        confidence: float = Field(ge=0.0, le=1.0)
+        confidence: float | None = Field(ge=0.0, le=1.0)
         needs_manual: bool = False  # confidence < 0.6 置 True
 
     class OCRResult(BaseModel):
@@ -47,6 +48,7 @@ if _HAS_PYDANTIC:
         lines: list[TextLine] = Field(default_factory=list)
         image_size: tuple[int, int] = (0, 0)  # (W, H)
         source_path: str = ""
+        source_kind: str = "ocr"
         elapsed_ms: int = 0
 
     class PreprocessResult(BaseModel):
@@ -64,8 +66,9 @@ else:
     @dataclass
     class TextLine:
         text: str
+        role: str = "text"
         bbox: list[list[float]] = field(default_factory=lambda: [[0.0, 0.0]] * 4)
-        confidence: float = 0.0
+        confidence: float | None = 0.0
         needs_manual: bool = False
 
         def model_dump(self) -> dict[str, Any]:
@@ -76,6 +79,7 @@ else:
         lines: list[TextLine] = field(default_factory=list)
         image_size: tuple[int, int] = (0, 0)
         source_path: str = ""
+        source_kind: str = "ocr"
         elapsed_ms: int = 0
 
         def model_dump(self) -> dict[str, Any]:

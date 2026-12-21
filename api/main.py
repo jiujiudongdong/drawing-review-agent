@@ -1,5 +1,5 @@
 """
-API 层 — 四个接口。
+API 层 — 审图、工具、评测与中台查询。
 
 FastAPI 可选（沙箱环境没装也能 import，只是 app=None）。
 所有接口遵循：统一错误结构 → 异常转人话 → 禁止 500 透穿。
@@ -8,11 +8,15 @@ FastAPI 可选（沙箱环境没装也能 import，只是 app=None）。
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from agentkit.common.platform import Ledger
+from agentkit.risk_platform import Violation, audit, check_text, read_upload, redact, validate_id
 
 # 可选依赖
 try:
-    from fastapi import FastAPI, File, HTTPException, UploadFile  # type: ignore
+    from fastapi import FastAPI, HTTPException, UploadFile  # type: ignore
     from pydantic import BaseModel  # type: ignore
 
     _HAS_FASTAPI = True
@@ -53,123 +57,186 @@ if _HAS_FASTAPI:
     app = FastAPI(
         title="drawing-review-agent",
         description="审图 API — 上传图纸 → 现象+条款+复核等级",
-        version="0.1.0",
+        version="0.2.0-alpha.1",
     )
 
-    # ------- 1. POST /review -------
+    from fastapi import Form
+    from fastapi.concurrency import run_in_threadpool
+    from fastapi.responses import HTMLResponse
+
+    from api.platform import mount_platform
+    from app.multimodal.pages import MANUAL_CHECKS, findings, manual_checks, prepare
+
+    mount_platform(app, Ledger)
+
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def home():
+        return Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+
+    class Disposition(BaseModel):
+        trace_id: str
+        rule_id: str
+        decision: Literal["confirmed", "false_positive", "not_applicable", "pending", "verified"]
+
+    @app.post("/review/feedback")
+    def feedback(body: Disposition):
+        from app.rules.loader import get_rule_by_id
+
+        try:
+            validate_id(body.trace_id)
+        except Violation as exc:
+            raise HTTPException(status_code=422, detail=exc.message) from exc
+        ledger = Ledger()
+        if (body.rule_id not in MANUAL_CHECKS and not get_rule_by_id(body.rule_id)) or not any(
+            row["operation"] == "review_drawing"
+            for row in ledger.overview(1, body.trace_id)["data"]["recent"]
+        ):
+            raise HTTPException(status_code=404, detail="没有对应的审图记录或规则")
+        ledger.record("eval", body.trace_id, "feedback", body.decision, rule_id=body.rule_id)
+        return _ok(body.model_dump())
+
     @app.post("/review")
     async def review(
-        file: UploadFile = File(...),  # noqa: B008  # FastAPI 依赖注入标准写法
+        file: UploadFile,
         resume_trace_id: str | None = None,
+        page: Annotated[int, Form(ge=1)] = 1,
+        use_vision: Annotated[bool, Form()] = False,
+        focus: Annotated[str, Form(max_length=1000)] = "",
     ) -> dict[str, Any]:
-        """上传图纸，返回审图结果 + trace_id。
-
-        流程：preprocess → ocr → extract → rule_match → vision_reason → human_review（mock）
-        人工复核节点在 API 层被 mock 为"auto_pass"，生产环境换成 interrupt 服务。
-        """
+        """按页上传 PDF、静态 SVG 或位图。低质量、异常规则不得自动确认。"""
         import time
 
+        from agentkit.data_platform.quality import save_review
+        from agentkit.tool_gateway.audit import init_db, record_call
+        from app.graph.pipeline import NodeTrace, ReviewState, run_pipeline
+
         start = time.perf_counter()
-        trace_id = resume_trace_id or uuid.uuid4().hex[:12]
-
+        trace = uuid.uuid4().hex
+        ledger = Ledger()
         try:
-            # 保存到临时目录（gitignore 已忽略 data/tmp_*）
-            from pathlib import Path
+            if resume_trace_id is not None:
+                validate_id(resume_trace_id)
+                trace = resume_trace_id
+            check_text(focus)
+            suffix, content = await read_upload(file, {".svg", ".pdf", ".png", ".jpeg", ".jpg"})
+            view = {"page": 1, "pages": 1, "layout": None, "vision_model": None}
+            if suffix == ".svg":
+                from agentkit.data_platform.svg import read_svg
 
-            tmp_dir = Path("data") / "uploads"
-            tmp_dir.mkdir(parents=True, exist_ok=True)
-            tmp_path = tmp_dir / f"tmp_{trace_id}.svg"
-            content = await file.read()
-            tmp_path.write_bytes(content)
-
-            from app.graph.pipeline import run_pipeline
-
+                if page != 1 or use_vision:
+                    raise Violation("SVG_OPTION", "静态 SVG 只支持单页文字分析，请关闭视觉增强")
+                ocr = read_svg(content, "drawing.svg")
+            else:
+                ocr, view = await run_in_threadpool(
+                    prepare, content, suffix, page, focus, use_vision
+                )
+            initial = ReviewState(trace_id=trace, ocr_result=ocr, image_path=ocr.source_path)
+            initial.node_traces = [
+                NodeTrace("preprocess", "ok", 0, f"page={page}"),
+                NodeTrace("ocr", "ok", int((time.perf_counter() - start) * 1000), ocr.source_kind),
+            ]
             state = run_pipeline(
-                image_path=str(tmp_path),
-                trace_id=trace_id,
-                interrupt_fn=lambda q, s: "auto_pass",
+                ocr.source_path, resume_state=initial, interrupt_fn=lambda *_: "pending_review"
             )
-
-            # 入库（data_platform）
-            from agentkit.data_platform.core import ingest, init_schema, parse
-
-            init_schema()
-            parsed = parse(state.elements, state.ocr_result)
-            record_id = ingest(parsed, trace_id=trace_id)
-
-            # 审计（tool_gateway）
-            from agentkit.tool_gateway.audit import init_db as audit_init
-            from agentkit.tool_gateway.audit import record_call
-
-            audit_init()
+            record_id, quality = save_review(ledger, state, content, page)
+            manual = quality["needs_review"]
+            decision = "pending_review" if manual else state.human_decision
+            if manual:
+                state.node_traces[-1].note = "decision=pending_review"
+            audit(
+                ledger,
+                trace,
+                "review_drawing",
+                "review" if manual else "allowed",
+                "MANUAL_REVIEW" if manual else "OK",
+            )
+            init_db()
             record_call(
                 tool="review",
-                args={"image_path": str(tmp_path)},
+                args={"record_id": record_id},
                 ok=True,
-                msg=f"审核完成: {len(state.rule_results)} 规则, {len(state.phenomena)} 现象",
-                trace_id=trace_id,
+                msg=decision,
+                trace_id=trace,
                 elapsed_ms=int((time.perf_counter() - start) * 1000),
             )
-
             return _ok(
-                data={
-                    "phenomena": state.phenomena,
-                    "rule_results": [
-                        {
-                            "rule_id": r.rule_id,
-                            "standard": r.standard,
-                            "clause": r.clause,
-                            "status": r.status,
-                            "severity": r.severity,
-                            "message": r.message,
-                            "evidence": r.evidence,
-                        }
-                        for r in state.rule_results
-                    ],
-                    "node_traces": [nt.__dict__ for nt in state.node_traces],
-                    "human_decision": state.human_decision,
-                    "record_id": record_id,
-                },
-                trace_id=trace_id,
+                data=redact(
+                    {
+                        "phenomena": state.phenomena,
+                        "rule_results": findings(state),
+                        "manual_checks": manual_checks(),
+                        "title_block": state.elements.title_block.model_dump()
+                        if state.elements.title_block
+                        else {},
+                        "dimensions": [item.model_dump() for item in state.elements.dimensions],
+                        "parts_list": [item.model_dump() for item in state.elements.parts_list],
+                        "document": {k: v for k, v in view.items() if k != "preview"},
+                        "node_traces": [nt.__dict__ for nt in state.node_traces],
+                        "human_decision": decision,
+                        "record_id": record_id,
+                        "quality": quality,
+                    }
+                )
+                | {"preview": view.get("preview")},
+                trace_id=trace,
             )
+        except Violation as exc:
+            audit(ledger, trace, "review_drawing", "blocked", exc.code)
+            return _err(msg=exc.message, code=exc.code, trace_id=trace)
+        except Exception:
+            audit(ledger, trace, "review_drawing", "error", "REVIEW_ERROR")
+            return _err(msg="审图失败，请检查文件及运行环境", code="REVIEW_ERROR", trace_id=trace)
 
-        except Exception as e:
-            return _err(msg=f"审图失败：{e}", code="REVIEW_ERROR", trace_id=trace_id)
-
-    # ------- 2. POST /tools/{name} -------
-    # 转发到工具网关（复用 tool_gateway 的 REGISTRY / guard / executor）
     @app.post("/tools/{name}")
     async def call_tool(name: str, args: dict | None = None) -> dict[str, Any]:
+        import json
+
+        from agentkit.tool_gateway import REGISTRY, execute_tool, run_guards
+
+        ledger = Ledger()
+        trace = uuid.uuid4().hex
         args = args or {}
         try:
-            from agentkit.tool_gateway import REGISTRY, execute_tool, run_guards
-
             spec = REGISTRY.get(name)
             if spec is None or not spec.enabled:
-                raise HTTPException(status_code=404, detail=f"工具 '{name}' 未注册或未启用")
-
+                raise Violation("UNKNOWN_TOOL", "工具未注册或未启用", 404)
+            payload = json.dumps(args, ensure_ascii=False)
+            if len(payload) > 32768:
+                raise Violation("ARGS_LIMIT", status=413)
+            check_text(payload)
+            if redact(args) != args:
+                raise Violation("SENSITIVE", status=422)
             blocked = run_guards(tool_name=name, args=args)
             if blocked is not None:
-                code_map = {
-                    "INJECTION_BLOCKED": 400,
-                    "PERMISSION_DENIED": 403,
-                    "RATE_LIMITED": 429,
-                    "CIRCUIT_OPENED": 503,
+                status = {"PERMISSION_DENIED": 403, "RATE_LIMITED": 429, "CIRCUIT_OPENED": 503}.get(
+                    blocked.code, 400
+                )
+                raise Violation(blocked.code, status=status)
+            result = execute_tool(spec, args, trace_id=trace)
+            audit(
+                ledger,
+                trace,
+                "tool",
+                "allowed" if result.ok else "error",
+                "OK" if result.ok else "TOOL_ERROR",
+            )
+            return redact(
+                {
+                    "ok": result.ok,
+                    "data": result.data if result.ok else None,
+                    "msg": result.msg if result.ok else "工具执行失败",
+                    "code": result.code,
+                    "trace_id": trace,
                 }
-                raise HTTPException(status_code=code_map.get(blocked.code, 400), detail=blocked.msg)
-
-            result = execute_tool(spec, args)
-            return {
-                "ok": result.ok,
-                "data": result.data,
-                "msg": result.msg,
-                "code": result.code,
-                "trace_id": result.trace_id,
-            }
-        except HTTPException:
-            raise
-        except Exception as e:
-            return _err(msg=f"工具调用失败：{e}", code="TOOL_ERROR")
+            )
+        except Violation as exc:
+            audit(ledger, trace, "tool", "blocked", exc.code)
+            raise HTTPException(
+                status_code=exc.status, detail={"code": exc.code, "trace_id": trace}
+            ) from exc
+        except Exception:
+            audit(ledger, trace, "tool", "error", "TOOL_ERROR")
+            return _err(msg="工具调用失败", code="TOOL_ERROR", trace_id=trace)
 
     # ------- 3. GET /tools -------
     @app.get("/tools")
@@ -178,69 +245,30 @@ if _HAS_FASTAPI:
             from agentkit.tool_gateway.api import to_openai_tools
 
             return _ok(data=to_openai_tools())
-        except Exception as e:
-            return _err(msg=str(e), code="LIST_TOOLS_ERROR")
+        except Exception:
+            return _err(msg="查询工具列表失败", code="LIST_TOOLS_ERROR")
 
-    # ------- 4. POST /eval/run -------
+    class EvalRequest(BaseModel):
+        limit: int = 10
+        thresholds: dict[str, float] = {}
+
     @app.post("/eval/run")
-    async def eval_run(body: dict[str, Any] | None = None) -> dict[str, Any]:
-        body = body or {}
-        """跑评测。
+    def eval_run(body: EvalRequest | None = None) -> dict[str, Any]:
+        from agentkit.eval_platform.runner import evaluate
 
-        当前实现为「无人工标注」模式：
-        - 对 data/synthetic/ 下的合成图纸实际跑一遍审图管线，统计系统侧提取率（真实测量）；
-        - 需要人工 ground truth 的四项指标（EDR/RHP/FPR/FNR）返回 null，不虚构数值。
-        """
+        trace = uuid.uuid4().hex
+        ledger = Ledger()
+        req = body or EvalRequest()
         try:
-            import uuid as _uuid
-            from pathlib import Path
-
-            from app.graph.pipeline import run_pipeline
-
-            limit = int(body.get("limit", 10))
-            synthetic_dir = Path("data") / "synthetic"
-            files = sorted(synthetic_dir.glob("*.svg"))[:limit]
-
-            stats = {
-                "total": len(files),
-                "with_drawing_no": 0,
-                "with_dimensions": 0,
-                "with_parts_list": 0,
-                "rule_fail_total": 0,
-                "rule_pass_total": 0,
-                "rule_na_total": 0,
-            }
-            for f in files:
-                state = run_pipeline(
-                    image_path=str(f),
-                    interrupt_fn=lambda q, s: "auto_pass",
-                )
-                tb = state.elements.title_block if state.elements else None
-                if tb and tb.drawing_no:
-                    stats["with_drawing_no"] += 1
-                if state.elements and len(state.elements.dimensions) >= 1:
-                    stats["with_dimensions"] += 1
-                if state.elements and len(state.elements.parts_list) >= 1:
-                    stats["with_parts_list"] += 1
-                for r in state.rule_results:
-                    stats[f"rule_{r.status}_total"] += 1
-
-            return _ok(
-                data={
-                    "run_id": _uuid.uuid4().hex[:12],
-                    "dataset": "data/synthetic (synthetic drawings, no human ground truth)",
-                    "system_extraction_stats": stats,
-                    "metrics_requiring_ground_truth": {
-                        "EDR": None,
-                        "RHP": None,
-                        "FPR": None,
-                        "FNR": None,
-                        "note": "四项审图指标需要人工标注 ground truth，当前未提供标注集，故返回 null（定义见 docs/metrics.md）",
-                    },
-                },
-            )
-        except Exception as e:
-            return _err(msg=str(e), code="EVAL_ERROR")
+            data = evaluate(ledger, trace, req.limit, req.thresholds)
+            audit(ledger, trace, "evaluate", "allowed", "OK")
+            return _ok(data=data, trace_id=trace)
+        except Violation as exc:
+            audit(ledger, trace, "evaluate", "blocked", exc.code)
+            return _err(msg=exc.message, code=exc.code, trace_id=trace)
+        except Exception:
+            audit(ledger, trace, "evaluate", "error", "EVAL_ERROR")
+            return _err(msg="评测执行失败", code="EVAL_ERROR", trace_id=trace)
 
 else:
     # FastAPI 未装 → app=None，调 get_app() 懒加载
@@ -258,7 +286,7 @@ def main() -> None:
         )
     import uvicorn
 
-    uvicorn.run("api.main:app", host="0.0.0.0", port=8000)
+    uvicorn.run("api.main:app", host="127.0.0.1", port=8011)
 
 
 __all__ = ["app", "main", "_ok", "_err"]

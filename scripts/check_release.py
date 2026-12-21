@@ -25,7 +25,7 @@ def main():
             assert len(data["parts_list"]) == 4
             assert any(d["hole_diameter"] == "12" for d in data["dimensions"])
             assert data["human_decision"] == "pending_review"
-        print("原生 PDF、四行明细、直径标注及人工复核状态通过。")
+        print("PASS: native PDF, four table rows, diameter and manual-review state.")
 
 
 if __name__ == "__main__":

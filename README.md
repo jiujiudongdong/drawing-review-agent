@@ -4,6 +4,12 @@
 
 ![审图工作台](docs/images/workbench.png)
 
+## 复核演示
+
+[图面证据复核技能](skills/drawing-evidence-review/SKILL.md) · [合成工程图](examples/drawing.pdf) · [样例验收](docs/sample-review.md)
+
+从第二页的图号、明细和直径标注开始，逐项核对提取值与图面证据。自动检查保留待复核状态，由审查人确认跨视图几何关系。
+
 ## 本地运行
 
 推荐 Python 3.12。在本仓库根目录执行，两个项目使用独立虚拟环境。

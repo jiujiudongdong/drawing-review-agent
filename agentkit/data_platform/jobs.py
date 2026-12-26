@@ -25,6 +25,14 @@ class Jobs:
         self.path = path
         with get_db(path) as db:
             db.executescript(SCHEMA)
+            db.execute("BEGIN IMMEDIATE")
+            columns = {r[1] for r in db.execute("PRAGMA table_info(review_jobs)")}
+            if "ready_at" not in columns:
+                db.execute("ALTER TABLE review_jobs ADD COLUMN ready_at REAL NOT NULL DEFAULT 0")
+            if "transient_retries" not in columns:
+                db.execute(
+                    "ALTER TABLE review_jobs ADD COLUMN transient_retries INTEGER NOT NULL DEFAULT 0"
+                )
 
     def submit(self, key, name, content, pages, vision=False, focus=""):
         fingerprint = hashlib.sha256(
@@ -81,6 +89,8 @@ class Jobs:
             "cancel_requested": bool(row["cancel"]),
             "attempts": row["attempts"],
             "updated": row["updated"],
+            "ready_at": row["ready_at"],
+            "transient_retries": row["transient_retries"],
         }
 
     def claim(self, now=None):
@@ -89,9 +99,9 @@ class Jobs:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 """SELECT * FROM review_jobs
-                WHERE state='queued' OR (state='running' AND lease<?)
+                WHERE (state='queued' AND ready_at<=?) OR (state='running' AND lease<?)
                 ORDER BY created,id LIMIT 1""",
-                (now,),
+                (now, now),
             ).fetchone()
             if not row:
                 return None
@@ -134,7 +144,7 @@ class Jobs:
             result = {**result, "data": {k: v for k, v in result["data"].items() if k != "preview"}}
             results[str(page)] = result
             db.execute(
-                "UPDATE review_jobs SET results=?,updated=? WHERE id=?",
+                "UPDATE review_jobs SET results=?,updated=?,transient_retries=0,error=NULL WHERE id=?",
                 (json.dumps(results, ensure_ascii=False), now, ident),
             )
             return True
@@ -147,6 +157,35 @@ class Jobs:
                 error=?,token=NULL,lease=0,updated=? WHERE id=? AND token=? AND lease>=?""",
                 (state, error, time.time(), ident, token, time.time()),
             )
+
+    def defer(self, ident, token, code, now=None):
+        """Only transient overloads are retried. Fenced writes preserve checkpoints."""
+        if code not in {"MEDIA_BUSY", "RATE_LIMITED"}:
+            return False
+        now = time.time() if now is None else now
+        with get_db(self.path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT * FROM review_jobs WHERE id=? AND token=? AND lease>=? AND state='running'",
+                (ident, token, now),
+            ).fetchone()
+            if not row:
+                return False
+            if row["cancel"]:
+                db.execute(
+                    "UPDATE review_jobs SET state='cancelled',token=NULL,lease=0,updated=? WHERE id=?",
+                    (now, ident),
+                )
+                return True
+            if row["transient_retries"] >= 3:
+                return False
+            count = row["transient_retries"] + 1
+            db.execute(
+                """UPDATE review_jobs SET state='queued',token=NULL,lease=0,attempts=0,
+                transient_retries=?,ready_at=?,error=?,updated=? WHERE id=?""",
+                (count, now + 2**count, code, now, ident),
+            )
+            return True
 
     def control(self, ident, action):
         with get_db(self.path) as db:
@@ -162,7 +201,7 @@ class Jobs:
                 )
             elif action == "retry" and state in {"failed", "cancelled"}:
                 db.execute(
-                    "UPDATE review_jobs SET state='queued',cancel=0,error=NULL,attempts=0,updated=? WHERE id=?",
+                    "UPDATE review_jobs SET state='queued',cancel=0,error=NULL,attempts=0,transient_retries=0,ready_at=0,updated=? WHERE id=?",
                     (time.time(), ident),
                 )
             elif action == "delete":

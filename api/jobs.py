@@ -68,6 +68,8 @@ class Worker:
                     continue
                 result = self.process(item, page)
                 if not result["ok"]:
+                    if jobs.defer(ident, token, result.get("code")):
+                        return
                     jobs.finish(ident, token, "failed", result.get("code") or "REVIEW_ERROR")
                     return
                 if lost.is_set() or not jobs.checkpoint(ident, token, page, result):

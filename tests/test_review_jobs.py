@@ -1,5 +1,6 @@
 """Queue recovery, fencing, cancellation and real PDF API execution."""
 
+import json
 import threading
 import time
 from pathlib import Path
@@ -166,3 +167,108 @@ def test_invalid_page_plan(jobs, pages):
             headers={"Idempotency-Key": "invalid"},
         )
         assert r.status_code == 422
+
+
+def test_transient_backoff_is_persistent_bounded_and_does_not_retry_permanent_error(jobs):
+    ident = submit(jobs)
+    lease = jobs.claim(now=100)
+    assert not jobs.defer(ident, lease["token"], "INVALID_PDF", now=101)
+    assert jobs.defer(ident, lease["token"], "MEDIA_BUSY", now=101)
+    assert not jobs.claim(now=102)
+    current = jobs.claim(now=103)
+    assert current
+    assert not jobs.defer(ident, lease["token"], "MEDIA_BUSY", now=104)
+    assert jobs.defer(ident, current["token"], "RATE_LIMITED", now=104)
+    assert not jobs.claim(now=107)
+    current = jobs.claim(now=108)
+    assert jobs.defer(ident, current["token"], "MEDIA_BUSY", now=109)
+    current = jobs.claim(now=117)
+    assert current and not jobs.defer(ident, current["token"], "MEDIA_BUSY", now=118)
+    assert jobs.get(ident)["transient_retries"] == 3
+
+
+def test_successful_page_resets_backoff_and_cancel_beats_retry(jobs):
+    ident = submit(jobs)
+    lease = jobs.claim(now=100)
+    assert jobs.defer(ident, lease["token"], "MEDIA_BUSY", now=101)
+    current = jobs.claim(now=103)
+    assert jobs.checkpoint(ident, current["token"], 1, result(1), now=104)
+    assert jobs.get(ident)["transient_retries"] == 0
+    jobs.control(ident, "cancel")
+    assert jobs.defer(ident, current["token"], "MEDIA_BUSY", now=105)
+    assert jobs.get(ident)["state"] == "cancelled"
+
+
+def test_worker_requeues_busy_and_preserves_saved_pages(jobs):
+    ident = submit(jobs)
+    calls = []
+
+    def process(row, page):
+        calls.append(page)
+        return result(page) if page == 1 else {"ok": False, "code": "MEDIA_BUSY"}
+
+    Worker(process).step(jobs)
+    record = jobs.get(ident)
+    assert record["state"] == "queued" and record["completed"] == 1
+    assert record["transient_retries"] == 1
+    # Persisted backoff prevents immediate re-entry, even after recreating the worker.
+    Worker(process).step(Jobs(jobs.path))
+    assert calls == [1, 2]
+
+
+def test_real_media_busy_recovers_on_next_ready_attempt(jobs):
+    from agentkit import media
+
+    client = TestClient(app)
+    sample = Path("examples/drawing.pdf").read_bytes()
+    ident = jobs.submit("busy-real", "drawing.pdf", sample, [2])
+
+    def process(row, page):
+        return client.post(
+            "/review", files={"file": (row["filename"], row["content"])}, data={"page": page}
+        ).json()
+
+    worker = Worker(process)
+    assert media.slot.acquire(blocking=False)
+    try:
+        worker.step(jobs)
+    finally:
+        media.slot.release()
+    first = jobs.get(ident)
+    assert first["state"] == "queued" and first["error"] == "MEDIA_BUSY"
+    # Advance only the scheduling boundary. The real API and parser are unchanged.
+    from agentkit.common.db import get_db
+
+    with get_db() as db:
+        db.execute("UPDATE review_jobs SET ready_at=0 WHERE id=?", (ident,))
+    worker.step(jobs)
+    final = jobs.get(ident)
+    assert final["state"] == "completed" and final["transient_retries"] == 0
+    assert final["results"]["2"]["data"]["title_block"]["drawing_no"] == "SAMPLE-002"
+
+
+def test_old_database_migration_preserves_jobs_and_checkpoints(tmp_path):
+    import sqlite3
+
+    from agentkit.data_platform.jobs import SCHEMA
+
+    path = str(tmp_path / "legacy.db")
+    with sqlite3.connect(path) as db:
+        db.executescript(SCHEMA)
+        db.execute(
+            """INSERT INTO review_jobs(id,request_key,fingerprint,filename,content,pages,
+            vision,focus,state,results,created,updated) VALUES
+            ('existing','legacy','hash','drawing.pdf',X'01','[1,2]',0,'','queued',?,0,0)""",
+            (json.dumps({"1": result(1)}),),
+        )
+    jobs = Jobs(path)
+    old = jobs.get("existing")
+    assert old["completed"] == 1 and old["results"]["1"] == result(1)
+    assert old["ready_at"] == 0 and old["transient_retries"] == 0
+    claimed = jobs.claim(now=1)
+    assert claimed["id"] == "existing"
+    assert jobs.defer("existing", claimed["token"], "MEDIA_BUSY", now=2)
+    reopened = Jobs(path)
+    assert reopened.get("existing")["completed"] == 1
+    assert not reopened.claim(now=3)
+    assert reopened.claim(now=4)

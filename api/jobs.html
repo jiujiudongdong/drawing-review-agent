@@ -33,7 +33,8 @@ async function request(url,opts){
 function text(parent,tag,value){const n=document.createElement(tag);n.textContent=value;parent.append(n);return n}
 function render(d){
  task=d;$("id").value=d.id;localStorage.setItem("drawing-review-job",d.id);
- $("status").textContent=(labels[d.state]||d.state)+" · "+d.filename+"\n已处理 "+d.completed+" / "+d.pages.length+" 页"+(d.cancel_requested?" · 已请求取消":"")+(d.error?"\n错误代码 "+d.error+"，可重试未完成的页。":"");
+ $("status").textContent=(labels[d.state]||d.state)+" · "+d.filename+"\n已处理 "+d.completed+" / "+d.pages.length+" 页"+(d.cancel_requested?" · 已请求取消":"")+(d.error?"\n错误代码 "+d.error+(d.state==="queued"?"，等待自动重试。":"，可重试未完成的页。"):"");
+ if(d.transient_retries)text($("status"),"small","当前页已自动重试 "+d.transient_retries+" / 3 次");
  $("progress").max=d.pages.length;$("progress").value=d.completed;
  const active=["queued","running"].includes(d.state);
  $("cancel").disabled=!active||d.cancel_requested;$("retry").disabled=!["failed","cancelled"].includes(d.state);$("delete").disabled=active;$("export").disabled=!d.completed;

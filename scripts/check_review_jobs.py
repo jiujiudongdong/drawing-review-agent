@@ -57,12 +57,45 @@ def phase(number):
         assert report["state"] == "completed" and report["completed"] == 2, report
         assert report["results"]["2"]["data"]["title_block"]["drawing_no"] == "SAMPLE-002"
         assert all("preview" not in r["data"] for r in report["results"].values())
+    transient = None
+    if number == 2:
+        import time
+
+        from agentkit import media
+
+        busy_id = jobs.submit("busy-demo", sample.name, sample.read_bytes(), [1])
+
+        def real_review(row, page):
+            return client.post(
+                "/review", files={"file": (row["filename"], row["content"])}, data={"page": page}
+            ).json()
+
+        busy_worker = Worker(real_review)
+        assert media.slot.acquire(blocking=False)
+        try:
+            busy_worker.step(jobs)
+        finally:
+            media.slot.release()
+        waiting = jobs.get(busy_id)
+        assert waiting["state"] == "queued" and waiting["error"] == "MEDIA_BUSY", waiting
+        time.sleep(2.1)
+        busy_worker.step(jobs)
+        final = jobs.get(busy_id)
+        assert final["state"] == "completed" and final["completed"] == 1, final
+        transient = {
+            "error": "MEDIA_BUSY",
+            "deferred_state": waiting["state"],
+            "ready_delay_seconds": 2,
+            "final_state": final["state"],
+            "completed": final["completed"],
+        }
     Path(os.environ[f"JOB_DEMO_PHASE_{number}"]).write_text(
         json.dumps(
             {
                 "state": report["state"],
                 "completed": report["completed"],
                 "processed_pages": processed,
+                "transient_retry": transient,
             },
             indent=2,
         ),
@@ -102,8 +135,10 @@ def main():
                 "new_process_restore",
                 "skip_saved_page",
                 "real_pdf_fields",
+                "real_media_busy_persisted_backoff",
+                "retry_succeeds_after_busy_clears",
             ],
-            "scope": "Two-page synthetic PDF, deterministic cancellation between pages",
+            "scope": "Two-page synthetic PDF across processes plus a real MEDIA_BUSY response and delayed retry",
         }
     text = json.dumps(record, ensure_ascii=False, indent=2)
     print(text)

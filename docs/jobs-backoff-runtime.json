@@ -1,0 +1,34 @@
+{
+  "first_process": {
+    "state": "cancelled",
+    "completed": 1,
+    "processed_pages": [
+      1
+    ],
+    "transient_retry": null
+  },
+  "second_process": {
+    "state": "completed",
+    "completed": 2,
+    "processed_pages": [
+      2
+    ],
+    "transient_retry": {
+      "error": "MEDIA_BUSY",
+      "deferred_state": "queued",
+      "ready_delay_seconds": 2,
+      "final_state": "completed",
+      "completed": 1
+    }
+  },
+  "checks": [
+    "idempotency",
+    "cancel_at_page_boundary",
+    "new_process_restore",
+    "skip_saved_page",
+    "real_pdf_fields",
+    "real_media_busy_persisted_backoff",
+    "retry_succeeds_after_busy_clears"
+  ],
+  "scope": "Two-page synthetic PDF across processes plus a real MEDIA_BUSY response and delayed retry"
+}

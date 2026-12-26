@@ -201,6 +201,10 @@ if _HAS_FASTAPI:
             audit(ledger, trace, "review_drawing", "error", "REVIEW_ERROR")
             return _err(msg="审图失败，请检查文件及运行环境", code="REVIEW_ERROR", trace_id=trace)
 
+    from api.jobs import mount_jobs
+
+    mount_jobs(app, review)
+
     @app.post("/tools/{name}")
     async def call_tool(name: str, args: dict | None = None) -> dict[str, Any]:
         from agentkit.tool_gateway.invoke import invoke

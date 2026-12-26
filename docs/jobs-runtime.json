@@ -1,0 +1,24 @@
+{
+  "first_process": {
+    "state": "cancelled",
+    "completed": 1,
+    "processed_pages": [
+      1
+    ]
+  },
+  "second_process": {
+    "state": "completed",
+    "completed": 2,
+    "processed_pages": [
+      2
+    ]
+  },
+  "checks": [
+    "idempotency",
+    "cancel_at_page_boundary",
+    "new_process_restore",
+    "skip_saved_page",
+    "real_pdf_fields"
+  ],
+  "scope": "Two-page synthetic PDF, deterministic cancellation between pages"
+}

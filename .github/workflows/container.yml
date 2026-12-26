@@ -18,6 +18,8 @@ jobs:
         run: docker run --rm agent-smoke python -m scripts.check_release
       - name: Check real scanned-image OCR in the image
         run: docker run --rm agent-smoke python -m scripts.check_media_runtime
+      - name: Verify PDF checkpoints across worker processes
+        run: docker run --rm agent-smoke python -m scripts.check_review_jobs
       - name: Start with a persistent data volume
         run: docker run -d --name agent-smoke -v agent-data:/app/data agent-smoke
       - name: Wait for the HTTP health check

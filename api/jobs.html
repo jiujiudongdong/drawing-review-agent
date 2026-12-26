@@ -1,0 +1,83 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>多页审图任务</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f9;color:#1b304a;font:15px/1.7 system-ui,sans-serif}
+main{max-width:1050px;margin:auto;padding:32px 24px}header{display:flex;justify-content:space-between;align-items:center}a{color:#165bb8}
+h1{font-size:25px;margin:0}h2{font-size:18px;margin:0 0 12px}.muted{color:#64748b}section{background:white;padding:24px;border:1px solid #dbe3ed;border-radius:12px;margin-top:22px}
+label{display:block;margin:12px 0 5px}input,button{font:inherit;padding:9px 12px;border:1px solid #bdcadc;border-radius:7px}input:not([type=checkbox]){max-width:100%;width:100%}
+button{cursor:pointer;background:#fff;color:#1c4f95}button:disabled{opacity:.4;cursor:default}.primary{background:#165bb8;color:white;border-color:#165bb8}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+#status{white-space:pre-wrap}progress{width:100%;margin:16px 0}article{border-top:1px solid #e2e8f0;padding:16px 0}strong{color:#165bb8}small{display:block;color:#64748b}pre{white-space:pre-wrap;overflow-wrap:anywhere}#message{color:#9b4b12;min-height:25px}.badge{background:#e9f1fc;padding:4px 12px;border-radius:20px}
+</style><main>
+<header><div><small>工程图辅助审查</small><h1>多页任务</h1></div><a href="/">返回逐页工作台</a></header>
+<p class="muted">一次提交，逐页处理。关闭页面后可凭任务编号恢复查看，已经处理好的页会保留。</p>
+<section><h2>提交图纸</h2>
+<label for="file">PDF、图片或静态 SVG，最多 10 MiB</label><input id="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.svg">
+<label for="pages">页码，逗号分隔，最多 20 页</label><input id="pages" value="1,2" placeholder="例如 1,2,5">
+<label><input id="vision" type="checkbox"> 本机视觉增强</label>
+<div class="row"><button id="submit" class="primary">提交任务</button><span class="muted">文件与处理记录保存在本机数据库，完成后可下载并删除。</span></div>
+</section>
+<section><h2>恢复与进度</h2><label for="id">任务编号</label><input id="id" placeholder="粘贴任务编号">
+<div class="row"><button id="open">查看任务</button><button id="cancel" disabled>取消剩余页面</button><button id="retry" disabled>重试未完成页</button><button id="export" disabled>下载结果</button><button id="delete" disabled>删除任务</button></div>
+<p id="message" role="status"></p><div id="status" aria-live="polite">尚未载入任务</div><progress id="progress" max="1" value="0"></progress><div id="results"></div>
+</section></main>
+<script>
+const $=s=>document.getElementById(s),labels={queued:"排队中",running:"处理中",completed:"处理完成",failed:"处理失败",cancelled:"已取消"};
+let task=null,timer=null,key=crypto.randomUUID(),sending=false;
+function resetKey(){key=crypto.randomUUID()}
+for(const name of ["file","pages","vision"])$(name).onchange=resetKey;
+async function request(url,opts){
+ const r=await fetch(url,opts),d=await r.json();
+ if(!r.ok)throw Error(d.detail?.message||d.detail?.code||"请求失败，请稍后重试");
+ return d;
+}
+function text(parent,tag,value){const n=document.createElement(tag);n.textContent=value;parent.append(n);return n}
+function render(d){
+ task=d;$("id").value=d.id;localStorage.setItem("drawing-review-job",d.id);
+ $("status").textContent=(labels[d.state]||d.state)+" · "+d.filename+"\n已处理 "+d.completed+" / "+d.pages.length+" 页"+(d.cancel_requested?" · 已请求取消":"")+(d.error?"\n错误代码 "+d.error+"，可重试未完成的页。":"");
+ $("progress").max=d.pages.length;$("progress").value=d.completed;
+ const active=["queued","running"].includes(d.state);
+ $("cancel").disabled=!active||d.cancel_requested;$("retry").disabled=!["failed","cancelled"].includes(d.state);$("delete").disabled=active;$("export").disabled=!d.completed;
+ $("results").replaceChildren();
+ for(const page of d.pages){
+  const result=d.results[String(page)];if(!result)continue;
+  const r=result.data,card=text($("results"),"article","");
+  text(card,"strong","第 "+page+" 页 · 图号 "+(r.title_block.drawing_no||"待核对"));
+  text(card,"small","审查编号 "+result.trace_id+" · "+r.rule_results.length+" 项自动检查 · "+r.manual_checks.length+" 项人工检查");
+  text(card,"p","提取尺寸 "+(r.dimensions.map(v=>v.hole_diameter?"φ"+v.hole_diameter:(v.value||"")+(v.unit||"")).join("、")||"无可靠尺寸"));
+  text(card,"small","人工复核状态 "+r.human_decision+"。请回逐页工作台核对图面，任务完成不表示图纸合格。");
+ }
+ clearTimeout(timer);
+ if(active)timer=setTimeout(()=>load(d.id),1800);
+}
+async function load(id){
+ clearTimeout(timer);if(!id)return;
+ try{const d=await request("/review/jobs/"+encodeURIComponent(id));render(d);$("message").textContent=""}
+ catch(e){$("message").textContent=e.message}
+}
+$("submit").onclick=async()=>{
+ if(sending)return;
+ const file=$("file").files[0];if(!file){$("message").textContent="请选择文件";return}
+ sending=true;$("submit").disabled=true;
+ const form=new FormData();form.append("file",file);form.append("pages",$("pages").value);form.append("use_vision",$("vision").checked);
+ try{
+  const d=await request("/review/jobs",{method:"POST",headers:{"Idempotency-Key":key},body:form});
+  await load(d.id)
+ }catch(e){$("message").textContent=e.message}
+ finally{sending=false;$("submit").disabled=false}
+};
+$("open").onclick=()=>load($("id").value.trim());
+for(const action of ["cancel","retry","delete"])$(action).onclick=async()=>{
+ if(!task)return;
+ try{
+  const id=task.id,d=await request("/review/jobs/"+id+"/"+action,{method:"POST"});
+  if(action==="delete"){clearTimeout(timer);task=null;$("status").textContent="任务与文件已删除";$("results").replaceChildren();localStorage.removeItem("drawing-review-job");$("id").value="";for(const k of ["cancel","retry","delete","export"])$(k).disabled=true}
+  else render(d)
+ }catch(e){$("message").textContent=e.message}
+};
+$("export").onclick=()=>{
+ if(!task)return;
+ const blob=new Blob([JSON.stringify(task,null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="审图任务-"+task.id.slice(0,8)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+};
+load(localStorage.getItem("drawing-review-job"));
+</script></html>

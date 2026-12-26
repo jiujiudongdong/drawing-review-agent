@@ -62,7 +62,7 @@ where = ["."]
 include = ["agentkit*", "app*", "api*", "scripts*"]
 
 [tool.setuptools.package-data]
-"api" = ["platform.html","index.html"]
+"api" = ["platform.html","index.html","jobs.html"]
 "app.rules" = ["data/*.yaml"]
 
 [tool.ruff]

@@ -12,12 +12,13 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from agentkit.common.platform import Ledger
+from agentkit.data_platform.reviews import attach, decide, review_key
 from agentkit.risk_platform import Violation, audit, check_text, read_upload, redact, validate_id
 
 # 可选依赖
 try:
     from fastapi import FastAPI, HTTPException, UploadFile  # type: ignore
-    from pydantic import BaseModel  # type: ignore
+    from pydantic import BaseModel, Field  # type: ignore
 
     _HAS_FASTAPI = True
 except ImportError:
@@ -65,7 +66,7 @@ if _HAS_FASTAPI:
     from fastapi.responses import HTMLResponse
 
     from api.platform import mount_platform
-    from app.multimodal.pages import MANUAL_CHECKS, findings, manual_checks, prepare
+    from app.multimodal.pages import findings, manual_checks, prepare
 
     mount_platform(app, Ledger)
 
@@ -76,24 +77,20 @@ if _HAS_FASTAPI:
     class Disposition(BaseModel):
         trace_id: str
         rule_id: str
+        revision: int = Field(default=0, ge=0)
         decision: Literal["confirmed", "false_positive", "not_applicable", "pending", "verified"]
 
     @app.post("/review/feedback")
     def feedback(body: Disposition):
-        from app.rules.loader import get_rule_by_id
-
         try:
             validate_id(body.trace_id)
+            revision, source = decide(body.trace_id, body.rule_id, body.decision, body.revision)
         except Violation as exc:
-            raise HTTPException(status_code=422, detail=exc.message) from exc
-        ledger = Ledger()
-        if (body.rule_id not in MANUAL_CHECKS and not get_rule_by_id(body.rule_id)) or not any(
-            row["operation"] == "review_drawing"
-            for row in ledger.overview(1, body.trace_id)["data"]["recent"]
-        ):
-            raise HTTPException(status_code=404, detail="没有对应的审图记录或规则")
-        ledger.record("eval", body.trace_id, "feedback", body.decision, rule_id=body.rule_id)
-        return _ok(body.model_dump())
+            raise HTTPException(
+                status_code=exc.status if exc.code in {"STALE_DECISION", "UNKNOWN_REVIEW"} else 422,
+                detail=exc.message,
+            ) from exc
+        return _ok({**body.model_dump(), "revision": revision, "decision_trace_id": source})
 
     @app.post("/review")
     async def review(
@@ -116,7 +113,6 @@ if _HAS_FASTAPI:
         try:
             if resume_trace_id is not None:
                 validate_id(resume_trace_id)
-                trace = resume_trace_id
             check_text(focus)
             suffix, content = await read_upload(file, {".svg", ".pdf", ".png", ".jpeg", ".jpg"})
             view = {"page": 1, "pages": 1, "layout": None, "vision_model": None}
@@ -138,7 +134,17 @@ if _HAS_FASTAPI:
             state = run_pipeline(
                 ocr.source_path, resume_state=initial, interrupt_fn=lambda *_: "pending_review"
             )
+            rules = findings(state)
+            checks = manual_checks()
+            key = review_key(
+                content,
+                page,
+                [suffix, focus, use_vision, view.get("vision_model"), view.get("layout")],
+                [*rules, *checks],
+                resume_trace_id,
+            )
             record_id, quality = save_review(ledger, state, content, page)
+            restored = attach(key, [*rules, *checks], trace)
             manual = quality["needs_review"]
             decision = "pending_review" if manual else state.human_decision
             if manual:
@@ -163,8 +169,9 @@ if _HAS_FASTAPI:
                 data=redact(
                     {
                         "phenomena": state.phenomena,
-                        "rule_results": findings(state),
-                        "manual_checks": manual_checks(),
+                        "rule_results": rules,
+                        "restored": restored,
+                        "manual_checks": checks,
                         "title_block": state.elements.title_block.model_dump()
                         if state.elements.title_block
                         else {},
@@ -189,54 +196,15 @@ if _HAS_FASTAPI:
 
     @app.post("/tools/{name}")
     async def call_tool(name: str, args: dict | None = None) -> dict[str, Any]:
-        import json
+        from agentkit.tool_gateway.invoke import invoke
 
-        from agentkit.tool_gateway import REGISTRY, execute_tool, run_guards
-
-        ledger = Ledger()
         trace = uuid.uuid4().hex
-        args = args or {}
         try:
-            spec = REGISTRY.get(name)
-            if spec is None or not spec.enabled:
-                raise Violation("UNKNOWN_TOOL", "工具未注册或未启用", 404)
-            payload = json.dumps(args, ensure_ascii=False)
-            if len(payload) > 32768:
-                raise Violation("ARGS_LIMIT", status=413)
-            check_text(payload)
-            if redact(args) != args:
-                raise Violation("SENSITIVE", status=422)
-            blocked = run_guards(tool_name=name, args=args)
-            if blocked is not None:
-                status = {"PERMISSION_DENIED": 403, "RATE_LIMITED": 429, "CIRCUIT_OPENED": 503}.get(
-                    blocked.code, 400
-                )
-                raise Violation(blocked.code, status=status)
-            result = execute_tool(spec, args, trace_id=trace)
-            audit(
-                ledger,
-                trace,
-                "tool",
-                "allowed" if result.ok else "error",
-                "OK" if result.ok else "TOOL_ERROR",
-            )
-            return redact(
-                {
-                    "ok": result.ok,
-                    "data": result.data if result.ok else None,
-                    "msg": result.msg if result.ok else "工具执行失败",
-                    "code": result.code,
-                    "trace_id": trace,
-                }
-            )
+            return await run_in_threadpool(invoke, name, args, trace)
         except Violation as exc:
-            audit(ledger, trace, "tool", "blocked", exc.code)
             raise HTTPException(
                 status_code=exc.status, detail={"code": exc.code, "trace_id": trace}
             ) from exc
-        except Exception:
-            audit(ledger, trace, "tool", "error", "TOOL_ERROR")
-            return _err(msg="工具调用失败", code="TOOL_ERROR", trace_id=trace)
 
     # ------- 3. GET /tools -------
     @app.get("/tools")

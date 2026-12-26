@@ -31,7 +31,14 @@ def _t(name: str, cond: bool, detail: str = ""):
 print("\n=== 1. 已注册工具 ===")
 names = sorted(REGISTRY.keys())
 print(names)
-_t("四个 demo 工具已注册", len(names) == 4, f"got {len(names)}")
+expected = {
+    "query_spec_clause",
+    "query_part_info",
+    "save_review_note",
+    "ocr_nameplate",
+    "review_queue",
+}
+_t("演示工具与复核队列均已注册", set(names) == expected, f"got {names}")
 
 print("\n=== 2. query_spec_clause 成功 ===")
 r = execute_tool(REGISTRY["query_spec_clause"], {"standard": "GB/T 4458.4-2003", "clause": "3.3.2"})
@@ -70,7 +77,7 @@ _t("返回 mock OCR lines", r.data and "ocr" in r.data and "lines" in r.data["oc
 
 print("\n=== 8. to_openai_tools() ===")
 ts = to_openai_tools()
-_t("返回 4 个", len(ts) == 4, f"got {len(ts)}")
+_t("导出注册工具的完整 schema", {t["function"]["name"] for t in ts} == expected, f"got {len(ts)}")
 # 不暴露 target / executor / permission
 for t in ts:
     fn = t["function"]

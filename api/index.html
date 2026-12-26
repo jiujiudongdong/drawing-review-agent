@@ -52,7 +52,8 @@ input{accent-color:var(--blue);vertical-align:middle}footer{margin:12px 0;font-s
 <div id="meta" class="muted">点击检查项的定位按钮，查看相关标注区域。</div>
 </section>
 <aside>
-<div id="summary"><h2>审查清单</h2><div id="stats" class="muted">等待图纸</div><div id="progress" class="muted"></div></div>
+<div id="summary"><h2>审查清单</h2><div id="stats" class="muted">等待图纸</div><div id="progress" class="muted"></div>
+<button id="queue" hidden style="margin-top:10px">定位下一项待复核</button></div>
 <div id="results"><div class="hint">检查图号、比例、日期、尺寸候选与明细表。<br><br>未提取到文字时，请先核对图面。可以逐项记录问题、误报或不适用情况。</div></div>
 </aside>
 </div>
@@ -65,7 +66,7 @@ let file,zoom=1,page=1,pages=1,busy=false,current,records=new Map(),saving=0;
 function controls(){
  $("prev").disabled=busy||saving||page<2;$("next").disabled=busy||saving||page>=pages;
  $("run").disabled=busy||!file||saving;$("file").disabled=busy||saving;$("browse").disabled=busy||saving;
- $("vision").disabled=busy;$("download").disabled=!records.size||busy||saving;
+ $("queue").disabled=busy||!!saving||!current;$("vision").disabled=busy;$("download").disabled=!records.size||busy||saving;
  for(const key of ["minus","plus","fit"])$(key).disabled=busy||!current;
  $("page").textContent=file?"第 "+page+" / "+pages+" 页":"未载入";
 }
@@ -94,6 +95,8 @@ function summary(){
  const {rule_results:rules,manual_checks:manual}=current;
  const done=[...rules,...manual].filter(i=>i.decision&&i.decision!=="pending").length;
  const flagged=rules.filter(i=>i.status!=="pass").length;
+ $("queue").hidden=false;
+ $("queue").textContent=done===rules.length+manual.length?"查看复核汇总":"定位下一项待复核";
  $("stats").textContent=rules.length+" 项自动检查 · "+flagged+" 项待核对 · "+manual.length+" 项人工检查";
  $("progress").textContent="本页复核 "+done+" / "+(rules.length+manual.length)+"　已处理 "+records.size+" / "+pages+" 页";
 }
@@ -107,6 +110,7 @@ function render(){
  for(const item of [...sorted,...data.manual_checks]){
   const manual=!item.status;
   const card=add($("results"),"article",""),line=add(card,"div","","row");
+  card.dataset.rule=item.rule_id;
   add(line,"strong",item.label);
   add(line,"span",manual?"人工检查":item.status==="pass"?"已检出":"待核对",manual||item.status==="pass"?"tag":"tag warn");
   add(card,"p",!manual&&/零值|日期不存在/.test(item.message)?item.message:item.suggestion);
@@ -133,13 +137,37 @@ function render(){
    if(busy){sel.value=item.decision||"pending";return}
    const record=records.get(page);sel.disabled=true;saving++;controls();
    try{
-    const response=await fetch("/review/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({trace_id:record.trace_id,rule_id:item.rule_id,decision:sel.value})});
-    if(!response.ok)throw Error();item.decision=sel.value;item.decision_trace_id=record.trace_id;summary();$("banner").textContent=item.label+" · 复核结果已保存"
-   }catch{sel.value=item.decision||"pending";$("banner").textContent="保存失败，请重试"}
+    const response=await fetch("/review/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({trace_id:record.trace_id,rule_id:item.rule_id,decision:sel.value,revision:item.revision})});
+    const result=await response.json();
+    if(!response.ok||!result.ok)throw Error(response.status===409?"其他页面已更新此项，请重新审查当前页后再修改。":"保存失败，请重试");
+    item.decision=sel.value;item.revision=result.data.revision;item.decision_trace_id=result.data.decision_trace_id;
+    summary();$("banner").textContent=item.label+" · 复核结果已保存，重新选择同一文件可恢复"
+   }catch(e){sel.value=item.decision||"pending";$("banner").textContent=e.message}
    finally{saving--;sel.disabled=false;controls()}
   }
  }
 }
+$("queue").onclick=async()=>{
+ if(!current||busy||saving)return;
+ busy=true;controls();
+ try{
+  const response=await fetch("/tools/review_queue",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({review_trace:records.get(page).trace_id})});
+  const result=await response.json();
+  if(!response.ok||!result.ok)throw Error("暂时无法读取复核进度，请稍后重试");
+  const plan=result.data;
+  const items=[...current.rule_results,...current.manual_checks];
+  const pending=items.filter(i=>!i.decision||i.decision==="pending").map(i=>i.rule_id);
+  if(pending.length!==plan.pending.length||pending.some(id=>!plan.pending.includes(id)))throw Error("复核记录已变化，请重新审查当前页。");
+  if(!plan.next){$("banner").textContent="本页已复核 "+plan.reviewed+" 项，确认问题 "+plan.confirmed+" 项。复核完成不代表整图合格。";return}
+  const item=items.find(i=>i.rule_id===plan.next);
+  const card=[...document.querySelectorAll("#results article")].find(n=>n.dataset.rule===plan.next);
+  if(item.references?.length)locate(item,card);
+  else{clearBoxes();document.querySelectorAll(".chosen").forEach(n=>n.classList.remove("chosen"));card.classList.add("chosen")}
+  card.scrollIntoView({block:"nearest"});card.querySelector("select").focus({preventScroll:true});
+  $("banner").textContent=({warning:"异常优先",manual:"需人工判断",verification:"核对提取结果"}[plan.reason])+" · "+item.label+"　剩余 "+plan.pending.length+" 项"
+ }catch(e){$("banner").textContent=e.message}
+ finally{busy=false;controls()}
+};
 async function review(target){
  if(!file||busy||saving)return;
  busy=true;controls();$("banner").textContent="正在解析第 "+target+" 页并检查图纸…";
@@ -149,16 +177,9 @@ async function review(target){
   if(!res.ok||!body.ok)throw Error(body.msg||"未能处理图纸，请检查格式");
   const {preview,...data}=body.data;
   page=target;pages=data.document.pages;
-  const last=records.get(page);
-  if(last)for(const item of [...data.rule_results,...data.manual_checks]){
-   const old=[...last.rule_results,...last.manual_checks].find(v=>v.rule_id===item.rule_id);
-   if(!old?.decision)continue;
-   const {decision,decision_trace_id,...previous}=old;
-   if(JSON.stringify(previous)===JSON.stringify(item))Object.assign(item,{decision,decision_trace_id});
-  }
   records.set(page,{...data,trace_id:body.trace_id});current=data;
   $("preview").src="data:image/jpeg;base64,"+preview;
-  render();fit();$("banner").textContent="第 "+page+" 页处理完成。请结合原图复核，尤其注意 OCR 数字和字母混淆。"
+  render();fit();$("banner").textContent="第 "+page+" 页处理完成。"+(data.restored?"已恢复 "+data.restored+" 项复核记录。":"")+"请结合原图复核。"
  }catch(e){$("banner").textContent=e.message}
  finally{busy=false;controls()}
 }
@@ -166,7 +187,7 @@ function openFile(f){
  if(busy||saving||!f)return;
  if(!/\.(pdf|png|jpe?g)$/i.test(f.name)||f.size>10485760){$("banner").textContent="请使用 10 MiB 以内的 PDF、PNG 或 JPEG";return}
  file=f;records.clear();current=null;page=pages=1;$("name").textContent=f.name;$("results").replaceChildren();
- $("progress").textContent="";$("stats").textContent="等待审查";$("sheet").hidden=true;$("empty").hidden=false;$("meta").textContent="";
+ $("queue").hidden=true;$("progress").textContent="";$("stats").textContent="等待审查";$("sheet").hidden=true;$("empty").hidden=false;$("meta").textContent="";
  review(1)
 }
 $("file").onchange=()=>openFile($("file").files[0]);$("browse").onclick=()=>$("file").click();

@@ -4,6 +4,12 @@
 
 ![审图工作台](docs/images/workbench.png)
 
+## 复核恢复与 MCP
+
+在工作台打开同一份文件并翻到原页，服务会核对文件内容、页码、处理选项和本页证据。如果全部一致，会恢复上次保存的复核选择。点击「定位下一项待复核」，工具网关会先返回异常项，再返回人工检查项和待确认的提取结果。复核进度保存在本机 SQLite 数据库中。
+
+[复核流程、冲突处理与只读 MCP 客户端配置](docs/review-workflow.md)
+
 ## 复核演示
 
 [图面证据复核技能](skills/drawing-evidence-review/SKILL.md) · [合成工程图](examples/drawing.pdf) · [样例验收](docs/sample-review.md)
@@ -29,7 +35,7 @@ Linux/macOS 使用 `python3 -m venv .venv`，然后运行 `.venv/bin/python -m p
 1. 上传 [两页合成工程图](examples/drawing.pdf)。第二页含图号 SAMPLE-002、四行明细与直径标注。
 2. 点击“定位原文”，对照预览核对字段。选择人工复核结果，翻页后下载审查 JSON，导出只包含已处理页。
 3. Windows 具备中文 OCR 语言包时，再试 [扫描测试件](examples/scanned.pdf)。无 OCR 时仍可审查原生 PDF。
-4. 在“中台记录”按追踪编号查看提取摘要、复核意见与风险事件。关闭页面前先导出会话。
+4. 在“中台记录”按追踪编号查看提取摘要、复核意见与风险事件。如需保留本次已查看页面的完整报告，请下载 JSON。
 
 ## 当前能力
 
@@ -64,7 +70,7 @@ Linux/macOS 使用 `python3 -m venv .venv`，然后运行 `.venv/bin/python -m p
 - 辅助审查不能给出整图合格结论。候选标准及条款须另行核实。
 - 文字和扫描图混排、密集小字、旋转标注、复杂公差、粗糙度与多视图几何仍需人工复核。
 - 字段覆盖表示有输出，不能当作准确率。缺少足够的人工标注图纸集。
-- MCP、生产级鉴权、持久化审批恢复及真实模型验证仍待完善。
+- 只读 MCP 支持本机 stdio。生产级鉴权、跨用户审批流和真实图纸模型评测仍待完善。
 - 运行库保存识别文字与结构化字段。示例均为合成数据，原图不写入事件账本。部署与数据说明见 [中台文档](docs/platform.md)。
 
 [变更记录](CHANGELOG.md) · [安全说明](SECURITY.md) · [历史设计](docs/legacy-readme.md) · [MIT 许可证](LICENSE)

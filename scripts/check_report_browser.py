@@ -80,6 +80,35 @@ def exercise(base, channel, directory):
         content = Path(exported.value.path()).read_text(encoding="utf8")
         assert "特征 A 标注不一致" in content and "确认问题 1 项" in content
         assert not errors, errors
+        page.goto(base)
+        page.click("#crossSample")
+        page.locator("#banner").filter(has_text="第 1 页处理完成").wait_for()
+        page.click("#next")
+        row = page.locator('article[data-rule="CONFLICT-PAGE-001"]')
+        row.wait_for()
+        for n in (1, 2):
+            row.get_by_text(f"定位第 {n} 页").click()
+            page.locator("#page").filter(has_text=f"第 {n} / 2 页").wait_for()
+            page.locator(".box").first.wait_for()
+        row.locator("select").select_option("confirmed")
+        page.locator("#banner").filter(has_text="复核结果已保存").wait_for()
+        with page.expect_download() as exported:
+            page.click("#report")
+        report = Path(exported.value.path()).read_text(encoding="utf8")
+        assert all(t in report for t in ["跨页特征 A", "79.80", "79.65", "确认问题 1 项"])
+        assert not errors, errors
+        page.goto(base + "/jobs")
+        page.set_input_files("#file", str(Path("examples/cross-page.pdf").resolve()))
+        page.click("#submit")
+        page.locator("#compare").wait_for(timeout=60000)
+        page.click("#compare")
+        page.locator("#results").filter(has_text="跨页特征 A").wait_for()
+        with page.expect_download() as job:
+            page.click("#export")
+        data = json.loads(Path(job.value.path()).read_text(encoding="utf8"))
+        assert data["comparison"]["checks"][0]["decision"] == "confirmed"
+        assert data["comparison"]["pages"] == [1, 2]
+        assert not errors, errors
         browser.close()
 
 

@@ -72,6 +72,7 @@ if _HAS_FASTAPI:
     from fastapi.concurrency import run_in_threadpool
     from fastapi.responses import FileResponse, HTMLResponse
 
+    from agentkit.data_platform.cross_page import compare, remember_page
     from api.platform import mount_platform
     from app.multimodal.pages import findings, manual_checks, prepare
     from app.multimodal.tolerances import tolerance_checks
@@ -83,16 +84,41 @@ if _HAS_FASTAPI:
         return Path(__file__).with_name("index.html").read_text(encoding="utf-8")
 
     @app.get("/review/example", include_in_schema=False)
-    def example(kind: Literal["drawing", "tolerances"] = "drawing"):
+    def example(kind: Literal["drawing", "tolerances", "cross-page"] = "drawing"):
         sample = Path(__file__).resolve().parents[1] / "examples" / f"{kind}.pdf"
         if not sample.is_file():
             raise HTTPException(status_code=404, detail="未安装示例图纸")
         return FileResponse(sample, filename=sample.name)
 
+    @app.post("/review/compare")
+    def compare_review_pages(
+        traces: Annotated[
+            list[Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]],
+            Field(min_length=2, max_length=20),
+        ],
+    ):
+        trace = new_trace_id()
+        ledger = Ledger()
+        try:
+            data = compare(traces, trace)
+        except Violation as exc:
+            audit(ledger, trace, "compare_pages", "blocked", exc.code)
+            raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+        ledger.record(
+            "data",
+            trace,
+            "compare_pages",
+            "review" if data["checks"] else "checked",
+            pages=data["pages"],
+            comparable=data["comparable"],
+            conflicts=len(data["checks"]),
+        )
+        return _ok(data=data, trace_id=trace)
+
     class ReviewVersion(BaseModel):
         trace_id: str = Field(pattern=r"^[0-9a-f]{32}$")
         revisions: dict[str, Annotated[int, Field(ge=0, strict=True)]] = Field(
-            min_length=1, max_length=256
+            min_length=1, max_length=640
         )
 
     @app.post("/review/check-export")
@@ -174,6 +200,14 @@ if _HAS_FASTAPI:
             )
             record_id, quality = save_review(ledger, state, content, page)
             restored = attach(key, [*rules, *checks], trace)
+            if view["pages"] > 1:
+                remember_page(
+                    trace,
+                    content,
+                    page,
+                    state.elements.title_block.drawing_no if state.elements.title_block else None,
+                    checks,
+                )
             manual = quality["needs_review"]
             decision = "pending_review" if manual else state.human_decision
             if manual:

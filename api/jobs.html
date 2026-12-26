@@ -40,6 +40,28 @@ function render(d){
  const active=["queued","running"].includes(d.state);
  $("cancel").disabled=!active||d.cancel_requested;$("retry").disabled=!["failed","cancelled"].includes(d.state);$("delete").disabled=active;$("export").disabled=!d.completed;
  $("results").replaceChildren();
+ if(!active&&d.completed>=2){
+  const block=text($("results"),"article","");
+  const compare=text(block,"button","比对已处理页的公差");
+  compare.id="compare";
+  const details=text(block,"div","");
+  compare.onclick=async()=>{
+   compare.disabled=true;details.textContent="正在比对…";
+   const revision=loadRevision;
+   try{
+    const ids=Object.values(d.results).map(result=>result.trace_id);
+    const result=await request("/review/compare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(ids)});
+    if(revision!==loadRevision||task!==d)return;
+    d.comparison={...result.data,trace_id:result.trace_id};
+    details.textContent="已比对 "+result.data.comparable+" 组，差异 "+result.data.checks.length+" 项。下载结果将包含本次比对快照。请回逐页工作台确认。";
+    for(const item of result.data.checks){
+     text(details,"p",item.label+" · "+item.issues.join("、"));
+     text(details,"small",item.references.map(ref=>ref.text).join("。"));
+    }
+   }catch{details.textContent="无法比对，请检查已审页面。旧版任务请重新上传。"}
+   finally{compare.disabled=false}
+  }
+ }
  for(const page of d.pages){
   const result=d.results[String(page)];if(!result)continue;
   const r=result.data,card=text($("results"),"article","");

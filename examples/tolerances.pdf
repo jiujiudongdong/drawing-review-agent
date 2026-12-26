@@ -1,0 +1,45 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 800 550] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 959 >>
+stream
+0.1 0.2 0.31 RG 0.1 0.2 0.31 rg 1 w 18 18 764 514 re S
+BT /F1 19 Tf 40 492 Td (TOLERANCE REVIEW   /   SYNTHETIC FIXTURE) Tj ET
+BT /F1 12 Tf 40 469 Td (Linear dimensions in mm    |    Compare only matching feature identifiers) Tj ET
+40 450 m 760 450 l S
+BT /F1 12 Tf 50 416 Td (FRONT VIEW) Tj 370 0 Td (SECTION VIEW) Tj ET
+55 280 280 110 re S 425 280 280 110 re S
+65 265 m 325 265 l S 65 258 m 65 272 l S 325 258 m 325 272 l S
+435 265 m 695 265 l S 435 258 m 435 272 l S 695 258 m 695 272 l S
+BT /F1 14 Tf 83 237 Td (FEATURE A: 80 +/- 0.20 mm) Tj 370 0 Td (FEATURE A: 80 +/- 0.30 mm) Tj ET
+BT /F1 13 Tf 95 330 Td (4x\33012 +/- 0.05 mm) Tj 372 0 Td (25 +0.20/-0.10 mm) Tj ET
+40 211 m 760 211 l S
+BT /F1 13 Tf 55 176 Td (FEATURE B: 20 -0.30/+0.10 mm) Tj 0 -27 Td (Inspect the sign and order of deviations before approval.) Tj ET
+40 110 m 760 110 l S
+BT /F1 13 Tf 55 74 Td (SAMPLE-003) Tj 190 0 Td (1:1) Tj 190 0 Td (2026-03-06) Tj 180 0 Td (Training only) Tj ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000338 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1347
+%%EOF

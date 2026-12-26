@@ -79,6 +79,13 @@ def join_dimension_units(lines: list[media.Line]) -> list[media.Line]:
 
 
 def _dimension_indices(lines, segments):
+    """Apply the same two-ended tick and centering checks in either orientation."""
+    horizontal = _axis_dimensions(lines, segments)
+    transposed = [line.model_copy(update={"box": [[y, x] for x, y in line.box]}) for line in lines]
+    return horizontal | _axis_dimensions(transposed, [(b, a, d, c) for a, b, c, d in segments])
+
+
+def _axis_dimensions(lines, segments):
     """水平线居中标数、两端有短竖线才作为候选。无单位时不补单位。"""
     horizontal = []
     ticks = []

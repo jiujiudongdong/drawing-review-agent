@@ -59,6 +59,26 @@ def exercise(base, channel, directory):
         assert "SAMPLE-002" in text and "确认问题 1 项" in text and "已处理 2 / 2 页" in text
         assert page.locator("table").count() == 2 and not page.locator("script").count()
         assert page.pdf(format="A4").startswith(b"%PDF")
+        page.goto(base)
+        page.click("#tolerances")
+        page.locator("#banner").filter(has_text="第 1 页处理完成").wait_for()
+        conflict = page.locator('article[data-rule="CONFLICT-001"]')
+        conflict.locator("button").click()
+        assert page.locator(".box").count() == 2
+        assert page.evaluate("""() => {
+          const stage=document.querySelector("#stage").getBoundingClientRect();
+          return [...document.querySelectorAll(".box")].every(box=>{
+            const r=box.getBoundingClientRect();
+            return r.left>=stage.left && r.right<=stage.right && r.top>=stage.top && r.bottom<=stage.bottom;
+          })
+        }""")
+        assert "上偏差小于下偏差" in page.locator("#results").inner_text()
+        conflict.locator("select").select_option("confirmed")
+        page.locator("#banner").filter(has_text="复核结果已保存").wait_for()
+        with page.expect_download() as exported:
+            page.click("#report")
+        content = Path(exported.value.path()).read_text(encoding="utf8")
+        assert "特征 A 标注不一致" in content and "确认问题 1 项" in content
         assert not errors, errors
         browser.close()
 

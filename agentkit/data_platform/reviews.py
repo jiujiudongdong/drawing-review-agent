@@ -41,6 +41,10 @@ def attach(key, items, trace):
         db.execute("INSERT INTO review_sessions VALUES (?,?)", (trace, key))
         for item in items:
             priority = 2 if item.get("status") == "pass" else int("status" not in item)
+            if item["rule_id"].startswith("CONFLICT-") or (item.get("tolerance") or {}).get(
+                "issue"
+            ):
+                priority = 0
             db.execute(
                 "INSERT OR IGNORE INTO review_decisions(snapshot,rule,priority) VALUES(?,?,?)",
                 (key, item["rule_id"], priority),

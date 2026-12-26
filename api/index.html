@@ -48,7 +48,7 @@ input{accent-color:var(--blue);vertical-align:middle}footer{margin:12px 0;font-s
 <div class="row"><button id="minus" disabled>−</button><span id="percent">100%</span><button id="plus" disabled>＋</button><button id="fit" disabled>适应窗口</button></div></div>
 <div id="stage">
 <div id="empty"><div><svg width="58" viewBox="0 0 60 55" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h50v40H5zM11 10h38v28H11zM11 32h38M32 32v6M16 26l8-11 8 11z"/><circle cx="41" cy="20" r="5"/><path d="M5 50h50M5 47v6m50-6v6"/></svg>
-<h2>将图纸拖到这里</h2><p class="muted">PDF 工程图、PNG 或 JPEG，最大 10 MiB</p><div class="row" style="justify-content:center"><button id="sample" class="primary">试用示例图纸</button><button id="browse">从本机选择文件</button></div>
+<h2>将图纸拖到这里</h2><p class="muted">PDF 工程图、PNG 或 JPEG，最大 10 MiB</p><div class="row" style="justify-content:center"><button id="sample" class="primary">试用示例图纸</button><button id="tolerances">试查公差冲突</button><button id="browse">从本机选择文件</button></div>
 <p class="muted">示例免模型，翻到第 2 页可核对图号 SAMPLE-002</p></div></div>
 <div id="sheet" hidden><img id="preview" alt="图纸当前页"></div></div>
 <div id="meta" class="muted">点击检查项的定位按钮，查看相关标注区域。</div>
@@ -75,7 +75,7 @@ function add(parent,tag,text,cls=""){const n=document.createElement(tag);n.textC
 let file,zoom=1,page=1,pages=1,busy=false,current,records=new Map(),saving=0;
 const decisions={pending:"尚未复核",confirmed:"确认问题",false_positive:"误报",not_applicable:"不适用",verified:"已核对无误"};
 function controls(){
- $("sample").disabled=busy||saving;$("report").disabled=!records.size||busy||saving;
+ $("sample").disabled=$("tolerances").disabled=busy||saving;$("report").disabled=!records.size||busy||saving;
  $("prev").disabled=busy||saving||page<2;$("next").disabled=busy||saving||page>=pages;
  $("run").disabled=busy||!file||saving;$("file").disabled=busy||saving;$("browse").disabled=busy||saving;
  $("queue").disabled=busy||!!saving||!current;$("vision").disabled=busy;$("download").disabled=!records.size||busy||saving;
@@ -94,7 +94,9 @@ function fit(){
 function clearBoxes(){document.querySelectorAll(".box").forEach(n=>n.remove())}
 function locate(item,row){
  clearBoxes();document.querySelectorAll("article").forEach(n=>n.classList.remove("chosen"));row.classList.add("chosen");
- const {width,height}=current.document;scale(Math.max(zoom,1.6));
+ const {width,height}=current.document;
+ if(item.references.filter(ref=>ref.box?.length).length>1)fit();
+ else scale(Math.max(zoom,1.6));
  for(const ref of item.references){
   if(!ref.box.length)continue;
   const xs=ref.box.map(p=>p[0]),ys=ref.box.map(p=>p[1]);
@@ -119,15 +121,19 @@ function render(){
  summary();
  $("results").replaceChildren();$("results").scrollTop=0;
  const sorted=[...items].sort((a,b)=>Number(a.status==="pass")-Number(b.status==="pass"));
- for(const item of [...sorted,...data.manual_checks]){
+ const urgent=i=>i.rule_id.startsWith("CONFLICT-")||i.tolerance?.issue;
+ for(const item of [...data.manual_checks.filter(urgent),...sorted,...data.manual_checks.filter(i=>!urgent(i))]){
   const manual=!item.status;
   const card=add($("results"),"article",""),line=add(card,"div","","row");
   card.dataset.rule=item.rule_id;
   add(line,"strong",item.label);
-  add(line,"span",manual?"人工检查":item.status==="pass"?"已检出":"待核对",manual||item.status==="pass"?"tag":"tag warn");
+  add(line,"span",urgent(item)?"重点复核":manual?"人工检查":item.status==="pass"?"已检出":"待核对",!urgent(item)&&(manual||item.status==="pass")?"tag":"tag warn");
   add(card,"p",!manual&&/零值|日期不存在/.test(item.message)?item.message:item.suggestion);
   const ref=item.references?.[0];
-  if(manual)add(card,"small",item.source+" · 请对照各视图确认");
+  if(manual){
+   add(card,"small",item.source+" · 请对照各视图确认");
+   if(ref)add(card,"small","图面文字  "+item.references.map(r=>r.text).join("、").slice(0,180));
+  }
   else{
    const fields={"TB-001":"drawing_no","TB-002":"scale","TB-003":"date","TB-004":"scale","TB-005":"date"};
    const value=fields[item.rule_id]?("识别结果  "+(data.title_block[fields[item.rule_id]]||"未提取到")):item.evidence;
@@ -140,7 +146,7 @@ function render(){
    }
   }
   const bar=add(card,"div","","row");
-  if(ref){add(bar,"button","定位原文").onclick=()=>locate(item,card)}
+  if(ref?.box?.length){add(bar,"button","定位原文").onclick=()=>locate(item,card)}
   else add(bar,"small",manual?"请核对原图":"无可靠位置");
   const sel=add(bar,"select","");sel.setAttribute("aria-label",item.label+"复核结果");
   for(const [k,v] of Object.entries(decisions))add(sel,"option",v).value=k;
@@ -202,16 +208,18 @@ function openFile(f){
  $("queue").hidden=true;$("progress").textContent="";$("stats").textContent="等待审查";$("sheet").hidden=true;$("empty").hidden=false;$("meta").textContent="";
  review(1)
 }
-$("sample").onclick=async()=>{
+$("sample").onclick=()=>openExample("drawing");
+$("tolerances").onclick=()=>openExample("tolerances");
+async function openExample(kind){
  if(busy||saving)return;
  busy=true;controls();$("banner").textContent="正在读取示例图纸…";
  let sample;
  try{
-  const res=await fetch("/review/example");
+  const res=await fetch("/review/example?kind="+kind);
   if(!res.ok)throw Error();
-  sample=new File([await res.blob()],"drawing.pdf",{type:"application/pdf"});
+  sample=new File([await res.blob()],kind+".pdf",{type:"application/pdf"});
   $("vision").checked=false;
- }catch{$("banner").textContent="未能读取示例，请手动选择 examples/drawing.pdf。"}
+ }catch{$("banner").textContent="未能读取示例，请手动选择 examples/"+kind+".pdf。"}
  finally{busy=false;controls()}
  if(sample)openFile(sample)
 };

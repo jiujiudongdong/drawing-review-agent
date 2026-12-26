@@ -30,6 +30,7 @@ def save_review(ledger: Ledger, state, content: bytes, page: int = 1) -> tuple[s
     manual = bool(
         state.need_human
         or missing
+        or any(d.tolerance for d in state.elements.dimensions or [])
         or not state.rule_results
         or any(line.needs_manual for line in state.ocr_result.lines)
     )

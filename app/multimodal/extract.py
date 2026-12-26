@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass, field
+from unicodedata import normalize
 
 from .models import OCRResult as _OCRResult  # noqa: F401  类型对齐备用
 from .ocr import OCRResult
+from .tolerances import parse_callouts
 
 # =============================================================
 # 输出数据类（标准库 dataclass，保持与 models.py 一致）
@@ -44,6 +46,7 @@ if _HAS_PYDANTIC:
 
         value: str | None = None  # 如 "30"
         unit: str | None = None  # 如 "mm"
+        tolerance: dict | None = None
         hole_diameter: str | None = None  # 如 "φ10" 中的 "10"
 
     class PartNumber(BaseModel):
@@ -89,6 +92,7 @@ else:
     class Dimension:
         value: str | None = None
         unit: str | None = None
+        tolerance: dict | None = None
         hole_diameter: str | None = None
 
         def model_dump(self) -> dict:
@@ -380,6 +384,17 @@ def extract(ocr_result: OCRResult) -> DrawingElements:
             if line.role == "dimension":
                 out.dimensions.append(Dimension(value=line.text))
         for ln in texts:
+            ln = normalize("NFKC", ln)
+            for (start, end), spec in parse_callouts(ln):
+                out.dimensions.append(
+                    Dimension(
+                        hole_diameter=spec["nominal"] if spec["diameter"] else None,
+                        value=None if spec["diameter"] else spec["nominal"],
+                        unit=spec["unit"],
+                        tolerance=spec,
+                    )
+                )
+                ln = ln[:start] + " " * (end - start) + ln[end:]
             for m in re.finditer(
                 r"([Ø⌀φΦ])\s*(\d+(?:\.\d+)?)|(?<![\w:./-])(\d+(?:\.\d+)?)\s*m\s*m(?![a-z])",
                 ln,

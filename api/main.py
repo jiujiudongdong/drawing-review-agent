@@ -74,6 +74,7 @@ if _HAS_FASTAPI:
 
     from api.platform import mount_platform
     from app.multimodal.pages import findings, manual_checks, prepare
+    from app.multimodal.tolerances import tolerance_checks
 
     mount_platform(app, Ledger)
 
@@ -82,11 +83,11 @@ if _HAS_FASTAPI:
         return Path(__file__).with_name("index.html").read_text(encoding="utf-8")
 
     @app.get("/review/example", include_in_schema=False)
-    def example():
-        sample = Path(__file__).resolve().parents[1] / "examples" / "drawing.pdf"
+    def example(kind: Literal["drawing", "tolerances"] = "drawing"):
+        sample = Path(__file__).resolve().parents[1] / "examples" / f"{kind}.pdf"
         if not sample.is_file():
             raise HTTPException(status_code=404, detail="未安装示例图纸")
-        return FileResponse(sample, filename="drawing.pdf")
+        return FileResponse(sample, filename=sample.name)
 
     class ReviewVersion(BaseModel):
         trace_id: str = Field(pattern=r"^[0-9a-f]{32}$")
@@ -163,7 +164,7 @@ if _HAS_FASTAPI:
                 ocr.source_path, resume_state=initial, interrupt_fn=lambda *_: "pending_review"
             )
             rules = findings(state)
-            checks = manual_checks()
+            checks = tolerance_checks(ocr.lines) + manual_checks()
             key = review_key(
                 content,
                 page,

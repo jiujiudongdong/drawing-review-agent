@@ -37,9 +37,10 @@ input{accent-color:var(--blue);vertical-align:middle}footer{margin:12px 0;font-s
 <span id="name">未选择文件</span>
 <label><input id="vision" type="checkbox"> 本机视觉增强</label>
 <button id="run" class="primary" disabled>审查当前页</button>
-<button id="download" disabled>导出审查记录</button>
+<button id="report" disabled>下载复核报告</button>
+<button id="download" disabled>导出审查记录 · JSON</button>
 </div>
-<div id="banner" role="status">上传后自动审查第 1 页。PDF 支持逐页检查，原件保留在本机。</div>
+<div id="banner" role="status">上传后自动分析第 1 页。定位原文、记录复核意见，再下载报告。</div>
 <div class="layout">
 <section>
 <div class="bar">
@@ -47,7 +48,8 @@ input{accent-color:var(--blue);vertical-align:middle}footer{margin:12px 0;font-s
 <div class="row"><button id="minus" disabled>−</button><span id="percent">100%</span><button id="plus" disabled>＋</button><button id="fit" disabled>适应窗口</button></div></div>
 <div id="stage">
 <div id="empty"><div><svg width="58" viewBox="0 0 60 55" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h50v40H5zM11 10h38v28H11zM11 32h38M32 32v6M16 26l8-11 8 11z"/><circle cx="41" cy="20" r="5"/><path d="M5 50h50M5 47v6m50-6v6"/></svg>
-<h2>将图纸拖到这里</h2><p class="muted">PDF 工程图、PNG 或 JPEG，最大 10 MiB</p><button id="browse">从本机选择文件</button></div></div>
+<h2>将图纸拖到这里</h2><p class="muted">PDF 工程图、PNG 或 JPEG，最大 10 MiB</p><div class="row" style="justify-content:center"><button id="sample" class="primary">试用示例图纸</button><button id="browse">从本机选择文件</button></div>
+<p class="muted">示例免模型，翻到第 2 页可核对图号 SAMPLE-002</p></div></div>
 <div id="sheet" hidden><img id="preview" alt="图纸当前页"></div></div>
 <div id="meta" class="muted">点击检查项的定位按钮，查看相关标注区域。</div>
 </section>
@@ -59,11 +61,21 @@ input{accent-color:var(--blue);vertical-align:middle}footer{margin:12px 0;font-s
 </div>
 <footer>辅助审查 · 仅检查当前页的可识别标注。条款为项目配置的候选依据，需另行核实。软件不作整图合格判定。</footer>
 </main>
+<template id="reportStyle"><style>
+body{margin:36px auto;padding:0 4%;max-width:960px;color:#1d3449;font:15px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
+h1{font-size:26px}h2{font-size:19px;margin:26px 0 6px;border-top:2px solid #235d99;padding-top:12px}
+small{color:#466177}strong{color:#925014}table{border-collapse:collapse;width:100%;table-layout:fixed;margin-top:12px;font-size:14px}
+th,td{padding:8px;border:1px solid #ccd8e3;text-align:left;vertical-align:top}th{background:#eef4fb}
+th:first-child{width:22%}th:last-child{width:21%}tr{break-inside:avoid}h2{break-after:avoid}
+@media print{body{margin:0;padding:0}table{font-size:10pt}}
+</style></template>
 <script>
 const $=id=>document.getElementById(id);
 function add(parent,tag,text,cls=""){const n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n}
 let file,zoom=1,page=1,pages=1,busy=false,current,records=new Map(),saving=0;
+const decisions={pending:"尚未复核",confirmed:"确认问题",false_positive:"误报",not_applicable:"不适用",verified:"已核对无误"};
 function controls(){
+ $("sample").disabled=busy||saving;$("report").disabled=!records.size||busy||saving;
  $("prev").disabled=busy||saving||page<2;$("next").disabled=busy||saving||page>=pages;
  $("run").disabled=busy||!file||saving;$("file").disabled=busy||saving;$("browse").disabled=busy||saving;
  $("queue").disabled=busy||!!saving||!current;$("vision").disabled=busy;$("download").disabled=!records.size||busy||saving;
@@ -131,7 +143,7 @@ function render(){
   if(ref){add(bar,"button","定位原文").onclick=()=>locate(item,card)}
   else add(bar,"small",manual?"请核对原图":"无可靠位置");
   const sel=add(bar,"select","");sel.setAttribute("aria-label",item.label+"复核结果");
-  for(const [k,v] of Object.entries({pending:"尚未复核",confirmed:"确认问题",false_positive:"误报",not_applicable:"不适用",verified:"已核对无误"}))add(sel,"option",v).value=k;
+  for(const [k,v] of Object.entries(decisions))add(sel,"option",v).value=k;
   sel.value=item.decision||"pending";
   sel.onchange=async()=>{
    if(busy){sel.value=item.decision||"pending";return}
@@ -190,12 +202,79 @@ function openFile(f){
  $("queue").hidden=true;$("progress").textContent="";$("stats").textContent="等待审查";$("sheet").hidden=true;$("empty").hidden=false;$("meta").textContent="";
  review(1)
 }
-$("file").onchange=()=>openFile($("file").files[0]);$("browse").onclick=()=>$("file").click();
+$("sample").onclick=async()=>{
+ if(busy||saving)return;
+ busy=true;controls();$("banner").textContent="正在读取示例图纸…";
+ let sample;
+ try{
+  const res=await fetch("/review/example");
+  if(!res.ok)throw Error();
+  sample=new File([await res.blob()],"drawing.pdf",{type:"application/pdf"});
+  $("vision").checked=false;
+ }catch{$("banner").textContent="未能读取示例，请手动选择 examples/drawing.pdf。"}
+ finally{busy=false;controls()}
+ if(sample)openFile(sample)
+};
+$("file").onchange=()=>{const chosen=$("file").files[0];$("file").value="";openFile(chosen)};$("browse").onclick=()=>$("file").click();
 $("stage").ondragover=e=>e.preventDefault();$("stage").ondrop=e=>{e.preventDefault();openFile(e.dataTransfer.files[0])};
 $("next").onclick=()=>review(page+1);$("prev").onclick=()=>review(page-1);$("run").onclick=()=>review(page);
 $("plus").onclick=()=>scale(zoom+.25);$("minus").onclick=()=>scale(zoom-.25);$("fit").onclick=fit;
-$("download").onclick=()=>{
- const data={file:file.name,total_pages:pages,reviewed_pages:[...records.values()],scope:"只包括已处理页面，候选依据须复核"};
- const link=document.createElement("a");link.download="审图记录.json";link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
-};
+function checks(record){return [...record.rule_results,...record.manual_checks]}
+function buildReport(data){
+ // File, OCR and server values are text nodes, never executable markup.
+ const doc=document.implementation.createHTMLDocument("工程图复核记录");
+ const charset=doc.createElement("meta");charset.setAttribute("charset","utf-8");doc.head.prepend(charset);
+ const csp=doc.createElement("meta");csp.httpEquiv="Content-Security-Policy";csp.content="default-src 'none'; style-src 'unsafe-inline'";doc.head.append(csp);
+ doc.documentElement.lang="zh-CN";
+ doc.head.append($("reportStyle").content.cloneNode(true));
+ const root=doc.body,all=data.reviewed_pages.flatMap(checks);
+ const count=state=>all.filter(item=>(item.decision||"pending")===state).length;
+ add(root,"h1","工程图复核记录");
+ add(root,"p",data.file+"　·　"+new Date(data.exported_at).toLocaleString("zh-CN"));
+ add(root,"strong","已处理 "+data.reviewed_pages.length+" / "+data.total_pages+" 页　·　尚未复核 "+count("pending")+" 项　·　确认问题 "+count("confirmed")+" 项");
+ add(root,"p","包含页码 "+data.reviewed_pages.map(r=>r.document.page).join("、")+"。"+data.scope+"。未列出页面不在本次报告内。复核结果不代表整图合格。");
+ for(const r of data.reviewed_pages){
+  const t=r.title_block;
+  add(root,"h2","第 "+r.document.page+" 页　·　图号 "+(t.drawing_no||"待核对"));
+  add(root,"p","比例 "+(t.scale||"待核对")+"　日期 "+(t.date||"待核对")+"　明细 "+r.parts_list.length+" 行　尺寸候选 "+r.dimensions.length+" 处");
+  add(root,"small","解析方式 "+r.quality.source+"　审查编号 "+r.trace_id);
+  const table=add(root,"table",""),head=add(add(table,"thead",""),"tr","");
+  for(const label of ["检查项","图面证据与核对建议","人工复核"])add(head,"th",label);
+  const tbody=add(table,"tbody","");
+  for(const item of checks(r)){
+   const row=add(tbody,"tr","");
+   const title=add(row,"td",item.label);add(title,"br","");add(title,"small",item.rule_id);
+   const evidence=add(row,"td",item.references?.map(ref=>ref.text).join("、")||item.evidence||"需对照原图");
+   add(evidence,"div",item.suggestion||item.message||"");
+   add(evidence,"small",item.status?"候选依据 "+item.standard+" §"+item.clause:item.source);
+   const result=add(row,"td",decisions[item.decision||"pending"]);
+   add(result,"br","");add(result,"small","修订 "+item.revision)
+  }
+ }
+ return "<!doctype html>\n"+doc.documentElement.outerHTML
+}
+async function exportReview(html){
+ if(busy||saving||!records.size)return;
+ busy=true;controls();
+ try{
+  const ordered=[...records.values()].sort((a,b)=>a.document.page-b.document.page);
+  const versions=ordered.map(r=>({trace_id:r.trace_id,revisions:Object.fromEntries(checks(r).map(i=>[i.rule_id,i.revision]))}));
+  const response=await fetch("/review/check-export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(versions)});
+  const status=await response.json();
+  if(response.status===409){
+   const stale=status.detail.stale_indices.map(i=>ordered[i].document.page);
+   throw Error("第 "+stale.join("、")+" 页的复核记录已变化。请重新审查这些页面后导出。")
+  }
+  if(!response.ok||!status.ok)throw Error("无法核对复核版本，未导出。请检查服务后重试。");
+  const data={file:file.name,exported_at:new Date().toISOString(),total_pages:pages,reviewed_pages:ordered,scope:"只包括已处理页面，候选依据须复核"};
+  const link=document.createElement("a");
+  link.download=html?"工程图复核报告.html":"审图记录.json";
+  link.href=URL.createObjectURL(new Blob([html?buildReport(data):JSON.stringify(data,null,2)],{type:html?"text/html;charset=utf-8":"application/json"}));
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+  $("banner").textContent="已导出 "+ordered.length+" / "+pages+" 页。"+(html?"用浏览器打开报告，可打印或另存为 PDF。":"")
+ }catch(e){$("banner").textContent=e.message}
+ finally{busy=false;controls()}
+}
+$("download").onclick=()=>exportReview(false);
+$("report").onclick=()=>exportReview(true);
 </script></html>

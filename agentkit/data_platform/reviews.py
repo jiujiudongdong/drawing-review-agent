@@ -112,3 +112,23 @@ def next_checks(trace):
             if pending
             else "complete",
         }
+
+
+def stale_pages(pages):
+    """Compare every rule against one SQLite snapshot before exporting the browser's records."""
+    stale = []
+    with get_db() as db:
+        db.executescript(SCHEMA)
+        db.execute("BEGIN")
+        for index, page in enumerate(pages):
+            actual = {
+                row["rule"]: row["revision"]
+                for row in db.execute(
+                    """SELECT d.rule,d.revision FROM review_decisions d JOIN review_sessions s
+                    ON s.snapshot=d.snapshot WHERE s.trace=?""",
+                    (page.trace_id,),
+                )
+            }
+            if not actual or actual != page.revisions:
+                stale.append(index)
+    return stale

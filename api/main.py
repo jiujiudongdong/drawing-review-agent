@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from agentkit.common.platform import Ledger
-from agentkit.data_platform.reviews import attach, decide, review_key
+from agentkit.data_platform.reviews import attach, decide, review_key, stale_pages
 from agentkit.risk_platform import (
     Violation,
     audit,
@@ -70,7 +70,7 @@ if _HAS_FASTAPI:
 
     from fastapi import Form
     from fastapi.concurrency import run_in_threadpool
-    from fastapi.responses import HTMLResponse
+    from fastapi.responses import FileResponse, HTMLResponse
 
     from api.platform import mount_platform
     from app.multimodal.pages import findings, manual_checks, prepare
@@ -80,6 +80,27 @@ if _HAS_FASTAPI:
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def home():
         return Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+
+    @app.get("/review/example", include_in_schema=False)
+    def example():
+        sample = Path(__file__).resolve().parents[1] / "examples" / "drawing.pdf"
+        if not sample.is_file():
+            raise HTTPException(status_code=404, detail="未安装示例图纸")
+        return FileResponse(sample, filename="drawing.pdf")
+
+    class ReviewVersion(BaseModel):
+        trace_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+        revisions: dict[str, Annotated[int, Field(ge=0, strict=True)]] = Field(
+            min_length=1, max_length=256
+        )
+
+    @app.post("/review/check-export")
+    def check_export(pages: Annotated[list[ReviewVersion], Field(min_length=1, max_length=1000)]):
+        """Check freshness only. This does not certify the contents of a report."""
+        changed = stale_pages(pages)
+        if changed:
+            raise HTTPException(status_code=409, detail={"stale_indices": changed})
+        return _ok({"checked": len(pages)})
 
     class Disposition(BaseModel):
         trace_id: str

@@ -154,3 +154,43 @@ def test_generated_trace_does_not_trigger_phone_detection(monkeypatch):
     assert trace == "ab" * 16
     validate_id(trace)
     check_text(trace)
+
+
+def test_builtin_sample_and_multi_page_export_conflict(client):
+    pdf = client.get("/review/example")
+    assert pdf.content == Path("examples/drawing.pdf").read_bytes()
+    pages = []
+    for number in [1, 2]:
+        body = client.post(
+            "/review", files={"file": ("drawing.pdf", pdf.content)}, data={"page": number}
+        ).json()
+        data = body["data"]
+        pages.append(
+            {
+                "trace_id": body["trace_id"],
+                "revisions": {
+                    it["rule_id"]: it["revision"]
+                    for it in data["rule_results"] + data["manual_checks"]
+                },
+            }
+        )
+    assert client.post("/review/check-export", json=pages).json()["data"]["checked"] == 2
+    other = review(client, 2)
+    assert decide(client, other["trace_id"]).is_success
+    result = client.post("/review/check-export", json=pages)
+    assert result.status_code == 409 and result.json()["detail"]["stale_indices"] == [1]
+    pages[1]["revisions"]["PROJECT-01"] = 1
+    assert client.post("/review/check-export", json=pages).is_success
+    del pages[0]["revisions"]["PROJECT-01"]
+    assert client.post("/review/check-export", json=pages).status_code == 409
+
+
+def test_export_check_rejects_incomplete_or_unknown_records(client):
+    for payload in [
+        [],
+        [{"trace_id": "bad", "revisions": {"rule": 1}}],
+        [{"trace_id": "a" * 32, "revisions": {"rule": True}}],
+    ]:
+        assert client.post("/review/check-export", json=payload).status_code == 422
+    missing = [{"trace_id": "a" * 32, "revisions": {"rule": 1}}]
+    assert client.post("/review/check-export", json=missing).status_code == 409

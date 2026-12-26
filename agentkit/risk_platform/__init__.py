@@ -83,3 +83,13 @@ def audit(ledger: Ledger, trace: str, operation: str, decision: str, code: str) 
 def validate_id(value: str) -> None:
     if not IDENTIFIER.fullmatch(value) or SENSITIVE.search(value):
         raise Violation("INVALID_ID", "标识符格式不正确")
+
+
+def new_trace_id() -> str:
+    """Generate an opaque ID that passes the same checks as incoming trace IDs."""
+    import uuid
+
+    while True:
+        value = uuid.uuid4().hex
+        if not SENSITIVE.search(value):
+            return value

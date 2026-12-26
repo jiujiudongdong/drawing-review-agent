@@ -140,3 +140,17 @@ def test_mcp_stdio_review_queue(client):
             assert refused.isError
 
     asyncio.run(asyncio.wait_for(check(), timeout=45))
+
+
+def test_generated_trace_does_not_trigger_phone_detection(monkeypatch):
+    import uuid
+    from types import SimpleNamespace
+
+    from agentkit.risk_platform import check_text, new_trace_id, validate_id
+
+    values = iter(["a13812345678b" + "a" * 20, "ab" * 16])
+    monkeypatch.setattr(uuid, "uuid4", lambda: SimpleNamespace(hex=next(values)))
+    trace = new_trace_id()
+    assert trace == "ab" * 16
+    validate_id(trace)
+    check_text(trace)

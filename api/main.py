@@ -7,13 +7,20 @@ FastAPI 可选（沙箱环境没装也能 import，只是 app=None）。
 
 from __future__ import annotations
 
-import uuid
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from agentkit.common.platform import Ledger
 from agentkit.data_platform.reviews import attach, decide, review_key
-from agentkit.risk_platform import Violation, audit, check_text, read_upload, redact, validate_id
+from agentkit.risk_platform import (
+    Violation,
+    audit,
+    check_text,
+    new_trace_id,
+    read_upload,
+    redact,
+    validate_id,
+)
 
 # 可选依赖
 try:
@@ -108,7 +115,7 @@ if _HAS_FASTAPI:
         from app.graph.pipeline import NodeTrace, ReviewState, run_pipeline
 
         start = time.perf_counter()
-        trace = uuid.uuid4().hex
+        trace = new_trace_id()
         ledger = Ledger()
         try:
             if resume_trace_id is not None:
@@ -198,7 +205,7 @@ if _HAS_FASTAPI:
     async def call_tool(name: str, args: dict | None = None) -> dict[str, Any]:
         from agentkit.tool_gateway.invoke import invoke
 
-        trace = uuid.uuid4().hex
+        trace = new_trace_id()
         try:
             return await run_in_threadpool(invoke, name, args, trace)
         except Violation as exc:
@@ -224,7 +231,7 @@ if _HAS_FASTAPI:
     def eval_run(body: EvalRequest | None = None) -> dict[str, Any]:
         from agentkit.eval_platform.runner import evaluate
 
-        trace = uuid.uuid4().hex
+        trace = new_trace_id()
         ledger = Ledger()
         req = body or EvalRequest()
         try:

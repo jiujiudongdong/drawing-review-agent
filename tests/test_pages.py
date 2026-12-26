@@ -177,3 +177,18 @@ def test_pdf_dimensions_need_two_matching_ticks_and_a_centered_label():
     assert _dimension_indices(lines, strokes) == {0}
     assert not _dimension_indices(lines, strokes[:-1])
     assert not _dimension_indices(lines, strokes[:1] + [(9, 0, 11, 90), (109, 0, 111, 90)])
+
+
+def test_split_unit_requires_spatial_evidence():
+    from app.multimodal.pages import join_dimension_units
+
+    def line(text, x, right, y=0):
+        return media.Line(
+            text=text, box=[[x, y], [right, y], [right, y + 10], [x, y + 10]], confidence=0.9
+        )
+
+    merged = join_dimension_units([line("45", 0, 15), line("mm", 12, 28)])
+    assert len(merged) == 1 and merged[0].text == "45 mm" and merged[0].box[2] == [28, 10]
+    for unit in [line("mm", 40, 60), line("mm", 12, 28, 30)]:
+        assert len(join_dimension_units([line("45", 0, 15), unit])) == 2
+    assert len(join_dimension_units([line("1:2", 0, 15), line("mm", 12, 28)])) == 2

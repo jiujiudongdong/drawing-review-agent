@@ -1,0 +1,26 @@
+{
+  "sample": "scanned.pdf",
+  "engine": "rapidocr",
+  "title_block": {
+    "drawing_name": null,
+    "drawing_no": "SAMPLE-123",
+    "scale": "1:2",
+    "version": null,
+    "date": "2026-12-21",
+    "view_code": null
+  },
+  "dimensions": [
+    {
+      "value": "45",
+      "unit": "mm",
+      "hole_diameter": null
+    }
+  ],
+  "layout": null,
+  "vision_model": null,
+  "manual_status": "pending_review",
+  "elapsed_ms": 2123,
+  "ocr_engine": "rapidocr",
+  "vision_enabled": false,
+  "scope": "Fixed synthetic fixtures, not an accuracy estimate"
+}

@@ -16,9 +16,13 @@
 
 从第二页的图号、明细和直径标注开始，逐项核对提取值与图面证据。自动检查保留待复核状态，由审查人确认跨视图几何关系。
 
+## OCR 与本地视觉
+
+[模型准备和真实图片验收](docs/media-setup.md)。图片与扫描 PDF 可用 RapidOCR 直接识别，视觉增强使用本机 Qwen3-VL 2B。
+
 ## 容器启动
 
-[部署与持久化说明](docs/container.md)。在仓库运行 docker compose up --build -d，可启动基础工作台。模型和扫描件 OCR 另行配置。
+[部署与持久化说明](docs/container.md)。在仓库运行 docker compose up --build -d，可启动基础工作台。基础镜像包含 RapidOCR，增加 --profile models 可自动准备本地模型。
 
 ## 本地运行
 
@@ -38,7 +42,7 @@ Linux/macOS 使用 `python3 -m venv .venv`，然后运行 `.venv/bin/python -m p
 
 1. 上传 [两页合成工程图](examples/drawing.pdf)。第二页含图号 SAMPLE-002、四行明细与直径标注。
 2. 点击“定位原文”，对照预览核对字段。选择人工复核结果，翻页后下载审查 JSON，导出只包含已处理页。
-3. Windows 具备中文 OCR 语言包时，再试 [扫描测试件](examples/scanned.pdf)。无 OCR 时仍可审查原生 PDF。
+3. 配置 RapidOCR 后，再试 [扫描测试件](examples/scanned.pdf)。无 OCR 时仍可审查原生 PDF。
 4. 在“中台记录”按追踪编号查看提取摘要、复核意见与风险事件。如需保留本次已查看页面的完整报告，请下载 JSON。
 
 ## 当前能力

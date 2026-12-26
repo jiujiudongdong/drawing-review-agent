@@ -44,6 +44,40 @@ def join_fragments(lines: list[media.Line]) -> list[media.Line]:
     return out
 
 
+def join_dimension_units(lines: list[media.Line]) -> list[media.Line]:
+    """Join a split numeric value and mm only when their image boxes align."""
+    out = []
+    for line in lines:
+        if (
+            out
+            and re.fullmatch(r"m\s*m", line.text, re.I)
+            and re.fullmatch(r"\d+(?:\.\d+)?", out[-1].text)
+        ):
+            prev = out[-1]
+            px = [p[0] for p in prev.box]
+            py = [p[1] for p in prev.box]
+            ux = [p[0] for p in line.box]
+            uy = [p[1] for p in line.box]
+            height = max(max(py) - min(py), max(uy) - min(uy))
+            gap = min(ux) - max(px)
+            if (
+                height > 0
+                and abs(sum((min(py), max(py))) - sum((min(uy), max(uy)))) <= height * 0.7
+                and -height * 0.4 <= gap <= height * 0.8
+                and max(ux) > max(px)
+            ):
+                left, top, right, bottom = min(px + ux), min(py + uy), max(px + ux), max(py + uy)
+                confidence = [c for c in [prev.confidence, line.confidence] if c is not None]
+                out[-1] = media.Line(
+                    text=prev.text + " mm",
+                    box=[[left, top], [right, top], [right, bottom], [left, bottom]],
+                    confidence=min(confidence) if confidence else None,
+                )
+                continue
+        out.append(line)
+    return out
+
+
 def _dimension_indices(lines, segments):
     """水平线居中标数、两端有短竖线才作为候选。无单位时不补单位。"""
     horizontal = []
@@ -176,6 +210,7 @@ def prepare(content: bytes, suffix: str, page: int, focus: str, vision: bool):
         source = "pdf_text"
         if not lines:
             source, lines = media.recognize(image)
+            lines = join_dimension_units(lines)
         media.check_lines(lines)
         layout = media.describe(image, focus or "工程图的区域和清晰度") if vision else None
         output = io.BytesIO()

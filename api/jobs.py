@@ -10,7 +10,7 @@ import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Form, Header, HTTPException, UploadFile
+from fastapi import Form, Header, HTTPException, Query, UploadFile
 from fastapi.responses import HTMLResponse
 
 from agentkit.data_platform.jobs import Jobs
@@ -123,6 +123,15 @@ def mount_jobs(app, review):
     @app.get("/jobs", response_class=HTMLResponse, include_in_schema=False)
     def dashboard():
         return Path(__file__).with_name("jobs.html").read_text(encoding="utf8")
+
+    @app.get("/review/jobs")
+    def history(limit: int = Query(20, ge=1, le=50), before: str | None = None):
+        def operation():
+            if before is not None:
+                validate_id(before)
+            return store().list(limit, before)
+
+        return response(operation)
 
     @app.post("/review/jobs", status_code=202)
     async def submit(

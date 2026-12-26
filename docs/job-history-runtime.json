@@ -1,0 +1,17 @@
+{
+  "scope": "Two real two-page PDF jobs, one browser with deliberately delayed real GET response",
+  "checks": [
+    "discover_without_saved_id",
+    "restore_and_export",
+    "late_response_cannot_replace_current_job",
+    "history_refresh",
+    "delete_refresh_and_progress_reset",
+    "summaries_exclude_uploads_and_leases",
+    "no_browser_errors"
+  ],
+  "completed_pages": [
+    2,
+    2
+  ],
+  "removed_test_jobs": true
+}

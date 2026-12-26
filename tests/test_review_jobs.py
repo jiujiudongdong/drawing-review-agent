@@ -272,3 +272,46 @@ def test_old_database_migration_preserves_jobs_and_checkpoints(tmp_path):
     assert reopened.get("existing")["completed"] == 1
     assert not reopened.claim(now=3)
     assert reopened.claim(now=4)
+
+
+def test_history_paginates_stably_without_payload_or_worker_secrets(jobs, monkeypatch):
+    monkeypatch.setattr("agentkit.data_platform.jobs.time.time", lambda: 100.0)
+    ids = [submit(jobs, key=f"history-{n}") for n in range(5)]
+    worker = jobs.claim(now=101)
+    assert jobs.checkpoint(worker["id"], worker["token"], 1, result(1), now=102)
+    page = jobs.list(2)
+    assert len(page["jobs"]) == 2 and page["next"]
+    assert set(page["jobs"][0]) == {
+        "id",
+        "filename",
+        "state",
+        "error",
+        "created",
+        "updated",
+        "total",
+        "completed",
+    }
+    assert all(row["total"] == 2 for row in page["jobs"])
+    all_rows = page["jobs"]
+    while page["next"]:
+        page = jobs.list(2, page["next"])
+        all_rows.extend(page["jobs"])
+    assert [row["id"] for row in all_rows] == sorted(ids, reverse=True)
+    assert sum(row["completed"] for row in all_rows) == 1
+    assert all(
+        "content" not in row and "token" not in row and "results" not in row for row in all_rows
+    )
+
+
+def test_history_http_validation_and_deleted_cursor(jobs):
+    ident = submit(jobs)
+    client = TestClient(app)
+    body = client.get("/review/jobs?limit=1").json()
+    assert body["jobs"][0]["id"] == ident and body["next"] is None
+    assert client.get("/review/jobs?limit=0").status_code == 422
+    assert client.get("/review/jobs?limit=51").status_code == 422
+    assert client.get("/review/jobs?before=../invalid").status_code == 400
+    jobs.control(ident, "cancel")
+    jobs.control(ident, "delete")
+    assert client.get("/review/jobs?before=" + ident).status_code == 400
+    assert client.get("/review/jobs").json() == {"jobs": [], "next": None}

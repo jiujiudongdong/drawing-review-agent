@@ -93,6 +93,33 @@ class Jobs:
             "transient_retries": row["transient_retries"],
         }
 
+    def list(self, limit=20, before=None):
+        """Bounded keyset pagination; no upload bytes, previews or worker leases."""
+        if not 1 <= limit <= 50:
+            raise ValueError("limit must be 1..50")
+        condition = ""
+        params = []
+        with get_db(self.path) as db:
+            if before:
+                cursor = db.execute(
+                    "SELECT created,id FROM review_jobs WHERE id=?", (before,)
+                ).fetchone()
+                if not cursor:
+                    raise Violation("JOB_CURSOR", "任务列表已变化，请刷新列表", 400)
+                condition = "WHERE created<? OR (created=? AND id<?)"
+                params = [cursor["created"], cursor["created"], cursor["id"]]
+            rows = db.execute(
+                f"""SELECT id,filename,state,error,created,updated,
+                json_array_length(pages) AS total,
+                (SELECT COUNT(*) FROM json_each(review_jobs.results)) AS completed
+                FROM review_jobs {condition} ORDER BY created DESC,id DESC LIMIT ?""",
+                [*params, limit + 1],
+            ).fetchall()
+        return {
+            "jobs": [dict(row) for row in rows[:limit]],
+            "next": rows[limit - 1]["id"] if len(rows) > limit else None,
+        }
+
     def claim(self, now=None):
         now = time.time() if now is None else now
         with get_db(self.path) as db:

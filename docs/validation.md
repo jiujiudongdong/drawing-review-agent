@@ -14,11 +14,13 @@
 
 媒体忙碌与限流的有界退避、旧数据库迁移和检查点保留已补充回归。独立子进程脚本使用真实 PDF 与 MEDIA_BUSY 响应验收，见 [队列恢复记录](jobs-backoff-runtime.json)。
 
+历史任务分页、摘要字段隔离和迟到响应防串页见 [真实浏览器记录](job-history-runtime.json)。
+
 ## 自动化验证
 
 | 验证 | 结果或范围 |
 |---|---|
-| pytest | 76 项通过 |
+| pytest | 78 项通过 |
 | pip check | 未发现依赖冲突 |
 | Python lint 与格式 | 本机按仓库配置检查；CI 直接运行 Ruff |
 | 业务接口及 UI | 随仓库样例的独立验证脚本通过 |

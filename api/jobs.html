@@ -19,10 +19,11 @@ button{cursor:pointer;background:#fff;color:#1c4f95}button:disabled{opacity:.4;c
 <section><h2>恢复与进度</h2><label for="id">任务编号</label><input id="id" placeholder="粘贴任务编号">
 <div class="row"><button id="open">查看任务</button><button id="cancel" disabled>取消剩余页面</button><button id="retry" disabled>重试未完成页</button><button id="export" disabled>下载结果</button><button id="delete" disabled>删除任务</button></div>
 <p id="message" role="status"></p><div id="status" aria-live="polite">尚未载入任务</div><progress id="progress" max="1" value="0"></progress><div id="results"></div>
-</section></main>
+</section>
+<section><h2>最近任务</h2><p class="muted">可找回本机数据库中的任务。这里的任务由本机用户共享。</p><div class="row"><button id="refreshHistory">刷新列表</button><button id="moreHistory" disabled>查看更多</button></div><p id="historyMessage" role="status"></p><div id="history"></div></section></main>
 <script>
 const $=s=>document.getElementById(s),labels={queued:"排队中",running:"处理中",completed:"处理完成",failed:"处理失败",cancelled:"已取消"};
-let task=null,timer=null,key=crypto.randomUUID(),sending=false;
+let task=null,timer=null,key=crypto.randomUUID(),sending=false,loadRevision=0,historyRevision=0,historyCursor=null;
 function resetKey(){key=crypto.randomUUID()}
 for(const name of ["file","pages","vision"])$(name).onchange=resetKey;
 async function request(url,opts){
@@ -32,7 +33,7 @@ async function request(url,opts){
 }
 function text(parent,tag,value){const n=document.createElement(tag);n.textContent=value;parent.append(n);return n}
 function render(d){
- task=d;$("id").value=d.id;localStorage.setItem("drawing-review-job",d.id);
+ const previous=task;task=d;$("id").value=d.id;localStorage.setItem("drawing-review-job",d.id);
  $("status").textContent=(labels[d.state]||d.state)+" · "+d.filename+"\n已处理 "+d.completed+" / "+d.pages.length+" 页"+(d.cancel_requested?" · 已请求取消":"")+(d.error?"\n错误代码 "+d.error+(d.state==="queued"?"，等待自动重试。":"，可重试未完成的页。"):"");
  if(d.transient_retries)text($("status"),"small","当前页已自动重试 "+d.transient_retries+" / 3 次");
  $("progress").max=d.pages.length;$("progress").value=d.completed;
@@ -49,12 +50,34 @@ function render(d){
  }
  clearTimeout(timer);
  if(active)timer=setTimeout(()=>load(d.id),1800);
+ if(!previous||previous.id!==d.id||previous.state!==d.state||previous.completed!==d.completed)history();
 }
 async function load(id){
  clearTimeout(timer);if(!id)return;
- try{const d=await request("/review/jobs/"+encodeURIComponent(id));render(d);$("message").textContent=""}
- catch(e){$("message").textContent=e.message}
+ const revision=++loadRevision;
+ try{const d=await request("/review/jobs/"+encodeURIComponent(id));if(revision!==loadRevision)return;render(d);$("message").textContent=""}
+ catch(e){if(revision===loadRevision)$("message").textContent=e.message}
 }
+async function history(append=false){
+ const revision=++historyRevision,cursor=append?historyCursor:null;
+ if(append&&!cursor)return;
+ $("moreHistory").disabled=true;
+ try{
+  const d=await request("/review/jobs?limit=10"+(cursor?"&before="+encodeURIComponent(cursor):""));
+  if(revision!==historyRevision)return;
+  if(!append)$("history").replaceChildren();
+  for(const item of d.jobs){
+   const card=text($("history"),"article","");
+   const b=text(card,"button",item.filename+" · "+(labels[item.state]||item.state));
+   b.onclick=()=>load(item.id);
+   text(card,"small","已处理 "+item.completed+" / "+item.total+" 页 · "+item.id);
+  }
+  historyCursor=d.next;$("moreHistory").disabled=!historyCursor;
+  $("historyMessage").textContent=$("history").children.length?"":"暂无任务";
+ }catch(e){if(revision===historyRevision)$("historyMessage").textContent=e.message}
+}
+$("refreshHistory").onclick=()=>history();
+$("moreHistory").onclick=()=>history(true);
 $("submit").onclick=async()=>{
  if(sending)return;
  const file=$("file").files[0];if(!file){$("message").textContent="请选择文件";return}
@@ -62,23 +85,25 @@ $("submit").onclick=async()=>{
  const form=new FormData();form.append("file",file);form.append("pages",$("pages").value);form.append("use_vision",$("vision").checked);
  try{
   const d=await request("/review/jobs",{method:"POST",headers:{"Idempotency-Key":key},body:form});
-  await load(d.id)
+  await load(d.id);history()
  }catch(e){$("message").textContent=e.message}
  finally{sending=false;$("submit").disabled=false}
 };
 $("open").onclick=()=>load($("id").value.trim());
 for(const action of ["cancel","retry","delete"])$(action).onclick=async()=>{
  if(!task)return;
+ const id=task.id,revision=++loadRevision;clearTimeout(timer);
  try{
-  const id=task.id,d=await request("/review/jobs/"+id+"/"+action,{method:"POST"});
-  if(action==="delete"){clearTimeout(timer);task=null;$("status").textContent="任务与文件已删除";$("results").replaceChildren();localStorage.removeItem("drawing-review-job");$("id").value="";for(const k of ["cancel","retry","delete","export"])$(k).disabled=true}
+  const d=await request("/review/jobs/"+id+"/"+action,{method:"POST"});
+  history();if(revision!==loadRevision)return;
+  if(action==="delete"){clearTimeout(timer);task=null;$("progress").value=0;$("progress").max=1;$("status").textContent="任务与文件已删除";$("results").replaceChildren();localStorage.removeItem("drawing-review-job");$("id").value="";for(const k of ["cancel","retry","delete","export"])$(k).disabled=true}
   else render(d)
- }catch(e){$("message").textContent=e.message}
+ }catch(e){if(revision===loadRevision){$("message").textContent=e.message;if(task&&["queued","running"].includes(task.state))timer=setTimeout(()=>load(id),1800)}}
 };
 $("export").onclick=()=>{
  if(!task)return;
  const blob=new Blob([JSON.stringify(task,null,2)],{type:"application/json"});
  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="审图任务-"+task.id.slice(0,8)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 };
-load(localStorage.getItem("drawing-review-job"));
+load(localStorage.getItem("drawing-review-job"));history();
 </script></html>
